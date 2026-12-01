@@ -1,4 +1,4 @@
-import type { Round } from './types';
+import type { Group, Round } from './types';
 
 /** Timer choices offered to the group creator, in hours. null means no timer. */
 export const TIMER_OPTIONS: (number | null)[] = [null, 12, 24, 48, 72, 168];
@@ -44,6 +44,17 @@ export function isPastDeadline(
 ): boolean {
   const deadline = activeDeadline(round);
   return deadline != null && deadline <= now;
+}
+
+/** Hours a round winner has to pick the next category. Matches category_pick_window() in the database. */
+export const WINNER_PICK_HOURS = 24;
+
+/** Whether a round winner's time to pick the next category has run out. */
+export function isCategoryPickOver(
+  group: Pick<Group, 'category_choose_by'>,
+  now: Date
+): boolean {
+  return group.category_choose_by != null && new Date(group.category_choose_by) <= now;
 }
 
 /** "3 days", "1 day 4 hours", "5 hours", "1 hour 20 minutes", "12 minutes" */

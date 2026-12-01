@@ -1,6 +1,6 @@
 import { maskBlocked, withoutBlocked } from '@/lib/blocking';
 import { check } from '@/lib/db';
-import { isPastDeadline } from '@/lib/deadlines';
+import { isCategoryPickOver, isPastDeadline } from '@/lib/deadlines';
 import { logError } from '@/lib/error-log';
 import { loadBlockedIds } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
@@ -29,8 +29,10 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
       .order('round_number')
       .then(check<Round[]>)
       .then((rows) => rows.map(withRoundDefaults));
-  const [group, memberRows, roundsAsLoaded, suggestions, blockedIds] = await Promise.all([
-    supabase.from('groups').select('*').eq('id', groupId).single().then(check<Group>).then(withGroupDefaults),
+  const fetchGroup = () =>
+    supabase.from('groups').select('*').eq('id', groupId).single().then(check<Group>).then(withGroupDefaults);
+  const [groupAsLoaded, memberRows, roundsAsLoaded, suggestions, blockedIds] = await Promise.all([
+    fetchGroup(),
     supabase
       .from('group_members')
       .select(`profiles (${PROFILE_FIELDS})`)
@@ -50,8 +52,12 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
   // Time is up: move rounds on now rather than waiting for the scheduled job.
   let rounds = roundsAsLoaded;
   const now = new Date();
-  if (rounds.some((r) => isPastDeadline(r, now)) && (await closeExpiredRounds(groupId))) {
-    rounds = await fetchRounds();
+  let group = groupAsLoaded;
+  if (
+    (rounds.some((r) => isPastDeadline(r, now)) || isCategoryPickOver(group, now)) &&
+    (await closeExpiredRounds(groupId))
+  ) {
+    [rounds, group] = await Promise.all([fetchRounds(), fetchGroup()]);
   }
 
   const finishedRoundIds = rounds.filter((r) => r.status === 'finished').map((r) => r.id);
@@ -82,7 +88,13 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
  * hasn't been run), so a screen shows the league instead of crashing on undefined.
  */
 export function withGroupDefaults(group: Group): Group {
-  return { ...group, banned_artists: group.banned_artists ?? [] };
+  return {
+    ...group,
+    banned_artists: group.banned_artists ?? [],
+    winner_picks_category: group.winner_picks_category ?? false,
+    category_choosers: group.category_choosers ?? [],
+    category_choose_by: group.category_choose_by ?? null,
+  };
 }
 
 export function withRoundDefaults(round: Round): Round {

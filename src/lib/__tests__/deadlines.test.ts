@@ -6,6 +6,7 @@ import {
   describeHours,
   describeNudgeLimit,
   formatTimeLeft,
+  isCategoryPickOver,
   isPastDeadline,
   nextNudgeAt,
 } from '../deadlines.ts';
@@ -62,4 +63,12 @@ test('the next nudge waits out the host\'s cooldown', () => {
   assert.equal(nextNudgeAt('2026-10-29T10:00:00Z', null), null);
   assert.equal(nextNudgeAt(null, 60)?.getTime(), 0);
   assert.equal(nextNudgeAt('2026-10-29T10:00:00Z', 360)?.toISOString(), '2026-10-29T16:00:00.000Z');
+});
+
+test("a winner's category pick is over once its time has passed", () => {
+  const now = new Date('2026-12-01T12:00:00Z');
+  assert.equal(isCategoryPickOver({ category_choose_by: null }, now), false);
+  assert.equal(isCategoryPickOver({ category_choose_by: '2026-12-01T13:00:00Z' }, now), false);
+  assert.equal(isCategoryPickOver({ category_choose_by: '2026-12-01T12:00:00Z' }, now), true);
+  assert.equal(isCategoryPickOver({ category_choose_by: '2026-11-30T12:00:00Z' }, now), true);
 });
