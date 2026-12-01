@@ -12,6 +12,7 @@ import { Figure, ScribbleCircle } from '@/components/doodles';
 import { InviteCard } from '@/components/invite-card';
 import { LeagueAwards } from '@/components/league-awards';
 import { LeaguePlaylistCard } from '@/components/league-playlist-card';
+import { NextCategoryPick } from '@/components/next-category-pick';
 import { nudgeLimitOf, NudgeLimitPicker } from '@/components/nudge-limit-picker';
 import { Screen } from '@/components/screen';
 import { ScoringRulesPicker } from '@/components/scoring-rules-picker';
@@ -25,7 +26,7 @@ import { colorForId, OnSleeve, playerColor, roundColor, Spacing } from '@/consta
 import { useLoader } from '@/hooks/use-loader';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { describeHours, describeNudgeLimit } from '@/lib/deadlines';
+import { describeHours, describeNudgeLimit, WINNER_PICK_HOURS } from '@/lib/deadlines';
 import { confirmDestructive } from '@/lib/confirm';
 import { alertOnError } from '@/lib/errors';
 import { loadGroupDetails, nameOf, type GroupDetails } from '@/lib/group-data';
@@ -43,6 +44,7 @@ export default function GroupScreen() {
   const { data, error, loading, reload } = useLoader(load);
   const [starting, setStarting] = useState(false);
   const [savingGuessing, setSavingGuessing] = useState(false);
+  const [savingWinnerPicks, setSavingWinnerPicks] = useState(false);
   const [savingRules, setSavingRules] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -110,6 +112,13 @@ export default function GroupScreen() {
     setSavingGuessing(true);
     const { error } = await supabase.from('groups').update({ guessing_enabled: enabled }).eq('id', group.id);
     setSavingGuessing(false);
+    if (!alertOnError('Could not change the setting', error)) reload();
+  }
+
+  async function setWinnerPicks(enabled: boolean) {
+    setSavingWinnerPicks(true);
+    const { error } = await supabase.from('groups').update({ winner_picks_category: enabled }).eq('id', group.id);
+    setSavingWinnerPicks(false);
     if (!alertOnError('Could not change the setting', error)) reload();
   }
 
@@ -188,6 +197,7 @@ export default function GroupScreen() {
           loading={starting}
         />
       )}
+      <NextCategoryPick details={data} userId={session?.user.id} onChanged={reload} />
 
       <SectionLabel>{finishedCount === rounds.length ? 'Final standings' : 'Standings'}</SectionLabel>
       <View>
@@ -328,6 +338,25 @@ export default function GroupScreen() {
           </Card>
 
           <Card>
+            <View style={styles.row}>
+              <ThemedText type="smallBold" style={styles.grow}>
+                Winner picks the next category
+              </ThemedText>
+              <Switch
+                value={group.winner_picks_category}
+                onValueChange={setWinnerPicks}
+                disabled={savingWinnerPicks}
+                accessibilityLabel="Winner picks the next category"
+              />
+            </View>
+            <ThemedText type="small" themeColor="textSecondary">
+              {group.winner_picks_category
+                ? `When a round ends, whoever's song scored the most gets ${WINNER_PICK_HOURS} hours to pick the next round's category. If they don't, it opens with the one planned here.`
+                : "Turn on to let each round's winner pick the next category instead of using the planned one."}
+            </ThemedText>
+          </Card>
+
+          <Card>
             <ThemedText type="label" themeColor="textSecondary">
               Scoring
             </ThemedText>
@@ -371,6 +400,9 @@ export default function GroupScreen() {
               <ThemedText type="small">
                 Guess who picked each song while ranking. Each right guess is worth {GUESS_BONUS_POINTS} bonus point.
               </ThemedText>
+            )}
+            {group.winner_picks_category && (
+              <ThemedText type="small">{"Each round's winner picks the next round's category."}</ThemedText>
             )}
             <BannedArtistsNote leagueBans={group.banned_artists} />
           </Card>

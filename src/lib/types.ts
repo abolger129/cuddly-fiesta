@@ -43,6 +43,12 @@ export type Group = {
   banned_artists: string[];
   /** Minutes a round waits after a nudge before it can be nudged again. null: nudges are off. */
   nudge_cooldown_minutes: number | null;
+  /** When a round finishes, its winner picks the next round's category. */
+  winner_picks_category: boolean;
+  /** Who may pick the next round's category right now (more than one on a tie). Empty: nobody is picking. */
+  category_choosers: string[];
+  /** When the winner's pick runs out and the next round opens with the planned category. */
+  category_choose_by: string | null;
 };
 
 export type Round = {
