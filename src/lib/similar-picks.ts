@@ -1,11 +1,23 @@
 import type { SimilarPicks, Submission } from '@/lib/types';
 
-export type PickedSong = Pick<Submission, 'track_name' | 'artist_name' | 'spotify_track_id' | 'spotify_album_id' | 'album_name'>;
+export type PickedSong = Pick<
+  Submission,
+  'track_name' | 'artist_name' | 'spotify_track_id' | 'spotify_album_id' | 'album_name' | 'youtube_url'
+>;
+
+/** Shown when someone else already picked this exact song: it can't be submitted. Never says who. */
+export const EXACT_SONG_TAKEN = 'Someone already picked this exact song this round. Pick a different song.';
+
+/** Whether someone else already picked this exact song (same Spotify track or YouTube video). */
+export function isExactSongTaken(similar: SimilarPicks | null): boolean {
+  return similar?.exact_song === true;
+}
 
 /** The heads-up shown before submitting, or null if nothing matched. */
 export function describeSimilarPicks(similar: SimilarPicks | null, song: Pick<PickedSong, 'album_name'>): string | null {
   if (!similar) return null;
-  if (similar.same_song) return 'Someone already picked this song this round.';
+  if (similar.exact_song) return EXACT_SONG_TAKEN;
+  if (similar.same_song) return 'Someone already picked another version of this song this round.';
   const lines: string[] = [];
   if (similar.same_album) {
     lines.push(`Someone already picked a song from ${song.album_name ? song.album_name : 'this album'}.`);

@@ -129,8 +129,9 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
 }
 
 /**
- * Asks the database whether someone else this round already picked this song,
- * a song from its album, or a song by one of its artists. Only what matched
+ * Asks the database whether someone else this round already picked this exact
+ * song, another version of it, a song from its album, or a song by one of its
+ * artists. Only what matched
  * comes back, never who picked it. If the check can't run, it says nothing
  * matched so the pick still goes through.
  */
@@ -141,6 +142,7 @@ export async function findSimilarPicks(roundId: string, song: PickedSong): Promi
     artists: song.artist_name,
     track_id: song.spotify_track_id ?? null,
     album_id: song.spotify_album_id ?? null,
+    youtube_url: song.youtube_url ?? null,
   });
   if (error || !Array.isArray(data)) return null;
   return (data[0] as SimilarPicks | undefined) ?? null;
