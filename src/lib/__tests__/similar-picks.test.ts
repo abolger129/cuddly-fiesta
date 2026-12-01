@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { describeSimilarPicks, EXACT_SONG_TAKEN, isExactSongTaken } from '../similar-picks.ts';
+import { artistTakenMessage, describeSimilarPicks, EXACT_SONG_TAKEN, isExactSongTaken } from '../similar-picks.ts';
 
 const none = { same_song: false, same_album: false, same_artists: [] };
 
@@ -40,4 +40,14 @@ test('names the album and artists, never who picked them', () => {
     describeSimilarPicks({ ...none, same_artists: ['A', 'B', 'C'] }, {}),
     'Someone already picked a song by A, B and C.'
   );
+});
+
+test('one song per artist blocks a shared artist only when the league turns it on', () => {
+  const shared = { ...none, same_artists: ['Fleetwood Mac'] };
+  assert.equal(artistTakenMessage(shared, false), null);
+  assert.equal(artistTakenMessage(none, true), null);
+  assert.equal(artistTakenMessage(null, true), null);
+  const message = artistTakenMessage({ ...none, same_artists: ['Beyoncé', 'Jay-Z'] }, true);
+  assert.match(message ?? '', /Beyoncé and Jay-Z/);
+  assert.match(message ?? '', /one song per artist/);
 });

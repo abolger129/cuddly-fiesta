@@ -36,7 +36,7 @@ import { nameOf } from '@/lib/group-data';
 import { findSimilarPicks, loadRoundDetails, type RoundDetails } from '@/lib/round-data';
 import { addRankingNote, rankingNoteRoom, splitRankingNote } from '@/lib/own-song-note';
 import { reportPlayer } from '@/lib/safety';
-import { describeSimilarPicks, EXACT_SONG_TAKEN, isExactSongTaken } from '@/lib/similar-picks';
+import { artistTakenMessage, describeSimilarPicks, EXACT_SONG_TAKEN, isExactSongTaken } from '@/lib/similar-picks';
 import {
   describeRules,
   GUESS_BONUS_POINTS,
@@ -195,6 +195,13 @@ function Submitting({ details, isCreator, onChanged }: StageProps) {
     if (isExactSongTaken(similar)) {
       setBusy(false);
       showAlert('Already picked', EXACT_SONG_TAKEN);
+      return;
+    }
+    // One song per artist (host setting): blocked too, still without saying who.
+    const artistTaken = artistTakenMessage(similar, group.one_song_per_artist);
+    if (artistTaken) {
+      setBusy(false);
+      showAlert('Artist already picked', artistTaken);
       return;
     }
     const warning = describeSimilarPicks(similar, song);

@@ -36,6 +36,7 @@ checks(migration, ok) as (values
   ('20261103000000_finish_round_when_picker_leaves', exists (select 1 from fn where name = 'remove_member' and body like '%round_voters%')),
   ('20261110000000_imported_points',          exists (select 1 from col where tbl = 'rankings' and c = 'imported_points')),
   ('20261201000000_block_duplicate_songs',    exists (select 1 from fn where name = 'check_duplicate_song') and exists (select 1 from fn where name = 'similar_picks' and body like '%exact_song_taken%')),
-  ('20261201010000_winner_picks_category',    exists (select 1 from col where tbl = 'groups' and c = 'winner_picks_category') and exists (select 1 from fn where name = 'choose_next_category'))
+  ('20261201010000_winner_picks_category',    exists (select 1 from col where tbl = 'groups' and c = 'winner_picks_category') and exists (select 1 from fn where name = 'choose_next_category')),
+  ('20261201020000_one_song_per_artist',     exists (select 1 from col where tbl = 'groups' and c = 'one_song_per_artist') and exists (select 1 from fn where name = 'artist_taken'))
 )
 select migration, case when ok then 'ok' else 'MISSING' end as status from checks order by migration;
