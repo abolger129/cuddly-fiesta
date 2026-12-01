@@ -30,12 +30,13 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { bannedArtistIn } from '@/lib/banned-artists';
 import { confirmChoice } from '@/lib/confirm';
+import { showAlert } from '@/lib/alert';
 import { alertOnError } from '@/lib/errors';
 import { nameOf } from '@/lib/group-data';
 import { findSimilarPicks, loadRoundDetails, type RoundDetails } from '@/lib/round-data';
 import { addRankingNote, rankingNoteRoom, splitRankingNote } from '@/lib/own-song-note';
 import { reportPlayer } from '@/lib/safety';
-import { describeSimilarPicks } from '@/lib/similar-picks';
+import { describeSimilarPicks, EXACT_SONG_TAKEN, isExactSongTaken } from '@/lib/similar-picks';
 import {
   describeRules,
   GUESS_BONUS_POINTS,
@@ -188,8 +189,15 @@ function Submitting({ details, isCreator, onChanged }: StageProps) {
 
   async function submit(song: NewSong) {
     setBusy(true);
-    // Heads-up if someone else already picked this song, album or artist. It never says who.
-    const warning = describeSimilarPicks(await findSimilarPicks(round.id, song), song);
+    // Someone else picked this exact song: blocked (the database refuses it too).
+    // Same version of the song, album or artist: just a heads-up. Never says who.
+    const similar = await findSimilarPicks(round.id, song);
+    if (isExactSongTaken(similar)) {
+      setBusy(false);
+      showAlert('Already picked', EXACT_SONG_TAKEN);
+      return;
+    }
+    const warning = describeSimilarPicks(similar, song);
     if (
       warning &&
       !(await confirmChoice(

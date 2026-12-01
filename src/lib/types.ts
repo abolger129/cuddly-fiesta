@@ -127,6 +127,9 @@ export type RoundProgress = {
 
 /** What a song you're about to submit has in common with other players' picks. Never who picked them. */
 export type SimilarPicks = {
+  /** The exact same Spotify track or YouTube video: this can't be submitted. Missing from older databases. */
+  exact_song?: boolean;
+  /** The same song in any version (same title and artist). */
   same_song: boolean;
   same_album: boolean;
   /** Artists on your song that someone else's song also credits, as your song names them. */
