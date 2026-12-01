@@ -17,16 +17,33 @@ export function NudgeButton({ round, onChanged }: { round: Round; onChanged: () 
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState<number | null>(DEFAULT_COOLDOWN_MINUTES);
 
+  // The wait depends on how many are left (the host can speed nudges up near the end),
+  // so ask again whenever the round reloads.
   useEffect(() => {
+    let live = true;
     supabase
-      .from('groups')
-      .select('nudge_cooldown_minutes')
-      .eq('id', round.group_id)
-      .single()
-      .then(({ data }) => {
-        if (data) setCooldown(data.nudge_cooldown_minutes);
+      .rpc('round_nudge_status', { rid: round.id })
+      .single<{ players_left: number; cooldown_minutes: number | null }>()
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (data) setCooldown(data.cooldown_minutes);
+        else if (error) fallBackToLeagueLimit();
       });
-  }, [round.group_id]);
+    function fallBackToLeagueLimit() {
+      // Before the faster-nudges update reaches the database.
+      supabase
+        .from('groups')
+        .select('nudge_cooldown_minutes')
+        .eq('id', round.group_id)
+        .single()
+        .then(({ data }) => {
+          if (live && data) setCooldown(data.nudge_cooldown_minutes);
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, [round]);
 
   const nextNudge = nextNudgeAt(round.last_nudged_at, cooldown);
   if (!nextNudge) return null;

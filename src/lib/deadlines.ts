@@ -17,11 +17,48 @@ export const NUDGE_OPTIONS: (number | null)[] = [null, 15, 60, 360, 1440];
 /** "Off", "Every 15 minutes", "Once an hour", "Every 6 hours", "Once a day" */
 export function describeNudgeLimit(minutes: number | null): string {
   if (minutes == null) return 'Off';
+  if (minutes === 1) return 'Every minute';
   if (minutes === 60) return 'Once an hour';
   if (minutes === 1440) return 'Once a day';
   if (minutes % 1440 === 0) return `Every ${plural(minutes / 1440, 'day')}`;
   if (minutes % 60 === 0) return `Every ${plural(minutes / 60, 'hour')}`;
   return `Every ${plural(minutes, 'minute')}`;
+}
+
+/** A host rule: when this many players or fewer are left, nudges can go every `minutes`. */
+export type NudgeTier = { left: number; minutes: number };
+
+/** How often a faster-nudge rule can allow nudges, in minutes. */
+export const NUDGE_TIER_MINUTES = [1, 5, 15, 30, 60];
+
+/** Most players a faster-nudge rule can name. */
+export const MAX_NUDGE_TIER_LEFT = 20;
+
+/** The rules that actually mean something, smallest number of players first. Matches nudge_cooldown_for in SQL. */
+export function cleanNudgeTiers(tiers: unknown): NudgeTier[] {
+  if (!Array.isArray(tiers)) return [];
+  return tiers
+    .filter(
+      (t): t is NudgeTier =>
+        !!t && typeof t.left === 'number' && typeof t.minutes === 'number' && t.left >= 1 && t.minutes > 0,
+    )
+    .map((t) => ({ left: Math.round(t.left), minutes: Math.round(t.minutes) }))
+    .sort((a, b) => a.left - b.left || a.minutes - b.minutes);
+}
+
+/**
+ * The wait between nudges with this many players left: the rule with the smallest
+ * player count that still covers them, else the league's normal limit. null when nudges are off.
+ */
+export function nudgeCooldownFor(base: number | null, tiers: unknown, playersLeft: number): number | null {
+  if (base == null) return null;
+  return cleanNudgeTiers(tiers).find((t) => playersLeft <= t.left)?.minutes ?? base;
+}
+
+/** "1 player left: every minute", "5 or fewer left: every 15 minutes" */
+export function describeNudgeTier(tier: NudgeTier): string {
+  const who = tier.left === 1 ? '1 player left' : `${tier.left} or fewer left`;
+  return `${who}: ${describeNudgeLimit(tier.minutes).toLowerCase()}`;
 }
 
 /** When the round can next be nudged. null when nudges are off; the epoch when it can be nudged now. */
