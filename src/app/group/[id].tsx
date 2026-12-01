@@ -45,6 +45,7 @@ export default function GroupScreen() {
   const [starting, setStarting] = useState(false);
   const [savingGuessing, setSavingGuessing] = useState(false);
   const [savingWinnerPicks, setSavingWinnerPicks] = useState(false);
+  const [savingPerArtist, setSavingPerArtist] = useState(false);
   const [savingRules, setSavingRules] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -119,6 +120,13 @@ export default function GroupScreen() {
     setSavingWinnerPicks(true);
     const { error } = await supabase.from('groups').update({ winner_picks_category: enabled }).eq('id', group.id);
     setSavingWinnerPicks(false);
+    if (!alertOnError('Could not change the setting', error)) reload();
+  }
+
+  async function setOneSongPerArtist(enabled: boolean) {
+    setSavingPerArtist(true);
+    const { error } = await supabase.from('groups').update({ one_song_per_artist: enabled }).eq('id', group.id);
+    setSavingPerArtist(false);
     if (!alertOnError('Could not change the setting', error)) reload();
   }
 
@@ -357,6 +365,25 @@ export default function GroupScreen() {
           </Card>
 
           <Card>
+            <View style={styles.row}>
+              <ThemedText type="smallBold" style={styles.grow}>
+                One song per artist
+              </ThemedText>
+              <Switch
+                value={group.one_song_per_artist}
+                onValueChange={setOneSongPerArtist}
+                disabled={savingPerArtist}
+                accessibilityLabel="One song per artist"
+              />
+            </View>
+            <ThemedText type="small" themeColor="textSecondary">
+              {group.one_song_per_artist
+                ? 'Every round, once someone picks a song by an artist, nobody else can pick that artist. Featured artists count too. Nobody is told who picked it.'
+                : 'Turn on to stop two players picking songs by the same artist in a round. Off, they only get a heads-up.'}
+            </ThemedText>
+          </Card>
+
+          <Card>
             <ThemedText type="label" themeColor="textSecondary">
               Scoring
             </ThemedText>
@@ -408,6 +435,11 @@ export default function GroupScreen() {
             )}
             {group.winner_picks_category && (
               <ThemedText type="small">{"Each round's winner picks the next round's category."}</ThemedText>
+            )}
+            {group.one_song_per_artist && (
+              <ThemedText type="small">
+                One song per artist each round: nobody can pick an artist someone else already picked.
+              </ThemedText>
             )}
             <BannedArtistsNote leagueBans={group.banned_artists} />
           </Card>

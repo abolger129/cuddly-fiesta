@@ -47,6 +47,8 @@ export type Group = {
   nudge_tiers: { left: number; minutes: number }[];
   /** When a round finishes, its winner picks the next round's category. */
   winner_picks_category: boolean;
+  /** Only one song per artist each round: nobody can pick an artist someone else already picked. */
+  one_song_per_artist: boolean;
   /** Who may pick the next round's category right now (more than one on a tie). Empty: nobody is picking. */
   category_choosers: string[];
   /** When the winner's pick runs out and the next round opens with the planned category. */

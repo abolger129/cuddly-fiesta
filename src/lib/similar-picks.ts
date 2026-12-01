@@ -13,6 +13,15 @@ export function isExactSongTaken(similar: SimilarPicks | null): boolean {
   return similar?.exact_song === true;
 }
 
+/**
+ * Shown when the league allows one song per artist and someone else already
+ * picked one of this song's artists: it can't be submitted. Never says who.
+ */
+export function artistTakenMessage(similar: SimilarPicks | null, oneSongPerArtist: boolean): string | null {
+  if (!oneSongPerArtist || !similar?.same_artists.length) return null;
+  return `Someone already picked a song by ${joinNames(similar.same_artists)} this round, and this league allows one song per artist. Pick a different artist.`;
+}
+
 /** The heads-up shown before submitting, or null if nothing matched. */
 export function describeSimilarPicks(similar: SimilarPicks | null, song: Pick<PickedSong, 'album_name'>): string | null {
   if (!similar) return null;

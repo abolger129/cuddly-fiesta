@@ -92,6 +92,7 @@ export function withGroupDefaults(group: Group): Group {
     ...group,
     banned_artists: group.banned_artists ?? [],
     winner_picks_category: group.winner_picks_category ?? false,
+    one_song_per_artist: group.one_song_per_artist ?? false,
     category_choosers: group.category_choosers ?? [],
     category_choose_by: group.category_choose_by ?? null,
   };
