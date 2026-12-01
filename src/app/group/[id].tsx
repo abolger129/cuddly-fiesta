@@ -13,7 +13,7 @@ import { InviteCard } from '@/components/invite-card';
 import { LeagueAwards } from '@/components/league-awards';
 import { LeaguePlaylistCard } from '@/components/league-playlist-card';
 import { NextCategoryPick } from '@/components/next-category-pick';
-import { nudgeLimitOf, NudgeLimitPicker } from '@/components/nudge-limit-picker';
+import { nudgeLimitOf, NudgeLimitPicker, nudgeTiersOf } from '@/components/nudge-limit-picker';
 import { Screen } from '@/components/screen';
 import { ScoringRulesPicker } from '@/components/scoring-rules-picker';
 import { SectionLabel } from '@/components/section-label';
@@ -26,7 +26,7 @@ import { colorForId, OnSleeve, playerColor, roundColor, Spacing } from '@/consta
 import { useLoader } from '@/hooks/use-loader';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { describeHours, describeNudgeLimit, WINNER_PICK_HOURS } from '@/lib/deadlines';
+import { describeHours, describeNudgeLimit, describeNudgeTier, WINNER_PICK_HOURS } from '@/lib/deadlines';
 import { confirmDestructive } from '@/lib/confirm';
 import { alertOnError } from '@/lib/errors';
 import { loadGroupDetails, nameOf, type GroupDetails } from '@/lib/group-data';
@@ -423,6 +423,11 @@ export default function GroupScreen() {
                 ? 'Nudges are off.'
                 : `Nudges: ${describeNudgeLimit(nudgeLimitOf(group)).toLowerCase()} per round.`}
             </ThemedText>
+            {nudgeLimitOf(group) != null && nudgeTiersOf(group).length > 0 && (
+              <ThemedText type="small">
+                {`Faster nudges near the end: ${nudgeTiersOf(group).map(describeNudgeTier).join('; ')}.`}
+              </ThemedText>
+            )}
             {group.guessing_enabled && (
               <ThemedText type="small">
                 Guess who picked each song while ranking. Each right guess is worth {GUESS_BONUS_POINTS} bonus point.

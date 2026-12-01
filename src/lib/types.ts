@@ -43,6 +43,8 @@ export type Group = {
   banned_artists: string[];
   /** Minutes a round waits after a nudge before it can be nudged again. null: nudges are off. */
   nudge_cooldown_minutes: number | null;
+  /** Faster nudges when few players are left: [{ left: 1, minutes: 1 }, { left: 5, minutes: 15 }]. */
+  nudge_tiers: { left: number; minutes: number }[];
   /** When a round finishes, its winner picks the next round's category. */
   winner_picks_category: boolean;
   /** Only one song per artist each round: nobody can pick an artist someone else already picked. */
