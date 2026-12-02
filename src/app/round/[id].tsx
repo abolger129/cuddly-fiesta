@@ -50,6 +50,17 @@ import {
 import { songUrl } from '@/lib/song-links';
 import { supabase } from '@/lib/supabase';
 import { trackLabel } from '@/lib/track-labels';
+import {
+  clearPickNoteDraft,
+  clearVotingDraft,
+  keepKnown,
+  loadPickNoteDraft,
+  loadVotingDraft,
+  pruneDrafts,
+  restoreOrder,
+  savePickNoteDraft,
+  saveVotingDraft,
+} from '@/lib/vote-draft';
 import type { Guess, Profile, RoundSong, SongComment, Submission } from '@/lib/types';
 import { lookUpYoutubeVideo, youtubeThumbnailUrl, youtubeVideoId, youtubeWatchUrl } from '@/lib/youtube';
 
@@ -326,16 +337,29 @@ function OwnSongComment({
   submissionId: string;
   onChanged: () => void;
 }) {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? '';
+  const roundId = details.round.id;
   const saved = details.comments.find((c) => c.submission_id === submissionId)?.body ?? '';
-  const [comment, setComment] = useState(saved);
+  // Anything typed but not saved yet is kept on the phone until you save it.
+  const [comment, setComment] = useState(() => loadPickNoteDraft(userId, roundId) ?? saved);
   const [busy, setBusy] = useState(false);
   const changed = comment.trim() !== saved;
 
+  useEffect(() => {
+    if (!userId) return;
+    if (changed) savePickNoteDraft(userId, roundId, comment);
+    else clearPickNoteDraft(userId, roundId);
+  }, [userId, roundId, comment, changed]);
+
   async function save() {
     setBusy(true);
-    const { error } = await supabase.rpc('save_my_song_comment', { rid: details.round.id, body: comment });
+    const { error } = await supabase.rpc('save_my_song_comment', { rid: roundId, body: comment });
     setBusy(false);
-    if (!alertOnError('Could not save your comment', error)) onChanged();
+    if (!alertOnError('Could not save your comment', error)) {
+      clearPickNoteDraft(userId, roundId);
+      onChanged();
+    }
   }
 
   return (
@@ -503,20 +527,44 @@ function Voting({
   header,
 }: StageProps & { userId: string; header: ReactElement }) {
   const { round, group, members } = details;
-  const [order, setOrder] = useState(() => initialOrder(details));
-  const [guesses, setGuesses] = useState(
-    () => new Map(details.guesses.map((g) => [g.submission_id, g.guessed_user_id]))
-  );
-  const [comments, setComments] = useState<Record<string, string>>(() =>
-    Object.fromEntries(details.comments.map((c) => [c.submission_id, c.body]))
-  );
+  // Your ranking, comments and guesses are kept on the phone as you go, so
+  // leaving the round or the app closing doesn't lose them before you lock in.
+  const [draft] = useState(() => {
+    pruneDrafts();
+    return loadVotingDraft(userId, round.id);
+  });
+  const [order, setOrder] = useState(() => restoreOrder(initialOrder(details), draft?.order));
+  const [guesses, setGuesses] = useState(() => {
+    const songIds = new Set(initialOrder(details).map((s) => s.id));
+    const playerIds = new Set(members.filter((m) => m.id !== userId).map((m) => m.id));
+    return new Map([
+      ...details.guesses.map((g) => [g.submission_id, g.guessed_user_id] as const),
+      ...Object.entries(keepKnown(draft?.guesses, songIds, playerIds)),
+    ]);
+  });
+  const [comments, setComments] = useState<Record<string, string>>(() => ({
+    ...Object.fromEntries(details.comments.map((c) => [c.submission_id, c.body])),
+    ...keepKnown(draft?.comments, new Set(initialOrder(details).map((s) => s.id))),
+  }));
   const [busy, setBusy] = useState(false);
   const mySong = details.songs.find((s) => s.is_mine);
   // What you said about your own song when you picked it. Anything you write
   // while ranking is added after it rather than replacing it.
   const myNote = mySong ? (details.comments.find((c) => c.submission_id === mySong.id)?.body ?? '') : '';
-  const [myAddition, setMyAddition] = useState('');
+  const [myAddition, setMyAddition] = useState(() =>
+    (draft?.myAddition ?? '').slice(0, Math.max(0, rankingNoteRoom(myNote)))
+  );
   const otherPlayers = members.filter((m) => m.id !== userId);
+
+  useEffect(() => {
+    if (!userId) return;
+    saveVotingDraft(userId, round.id, {
+      order: order.map((s) => s.id),
+      comments,
+      guesses: Object.fromEntries(guesses),
+      myAddition,
+    });
+  }, [userId, round.id, order, comments, guesses, myAddition]);
 
   function setGuess(submissionId: string, guessedUserId: string | undefined) {
     setGuesses((current) => {
@@ -567,7 +615,10 @@ function Voting({
       ordered_ids: order.map((s) => s.id),
     });
     setBusy(false);
-    if (!alertOnError('Could not save your ranking', error)) onChanged();
+    if (!alertOnError('Could not save your ranking', error)) {
+      clearVotingDraft(userId, round.id);
+      onChanged();
+    }
   }
 
   return (
@@ -589,8 +640,8 @@ function Voting({
             <ThemedText type="small" themeColor="textSecondary">
               {describeRules(details.group)} Tap Add a comment under any song to say something about
               it{mySong ? ', and say something about your own song at the bottom' : ''}. Only you see
-              your comments until the round ends, then everyone sees who said what. They&apos;re saved
-              with your ranking.
+              your comments until the round ends, then everyone sees who said what. Your progress is
+              kept on this phone until you lock it in.
             </ThemedText>
           </View>
         }
