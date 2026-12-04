@@ -8,7 +8,7 @@ import { BannedArtistsEditor, BannedArtistsNote } from '@/components/banned-arti
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { DeadlineLabel } from '@/components/deadline-label';
-import { GuessPicker } from '@/components/guess-picker';
+import { GuessSheet } from '@/components/guess-picker';
 import { NudgeButton } from '@/components/nudge-button';
 import { PlaylistCard } from '@/components/playlist-card';
 import { MAX_COMMENT_LENGTH, RankingList } from '@/components/ranking-list';
@@ -36,6 +36,7 @@ import { nameOf } from '@/lib/group-data';
 import { findSimilarPicks, loadRoundDetails, type RoundDetails } from '@/lib/round-data';
 import { addRankingNote, rankingNoteRoom, splitRankingNote } from '@/lib/own-song-note';
 import { reportPlayer } from '@/lib/safety';
+import { shortNames } from '@/lib/short-names';
 import { artistTakenMessage, describeSimilarPicks, EXACT_SONG_TAKEN, isExactSongTaken } from '@/lib/similar-picks';
 import {
   describeRules,
@@ -554,7 +555,12 @@ function Voting({
   const [myAddition, setMyAddition] = useState(() =>
     (draft?.myAddition ?? '').slice(0, Math.max(0, rankingNoteRoom(myNote)))
   );
-  const otherPlayers = members.filter((m) => m.id !== userId);
+  // Only players who picked a song this round can be guessed, when we know who they are.
+  const otherPlayers = members.filter(
+    (m) => m.id !== userId && (!details.voterStatus || details.voterStatus.has(m.id))
+  );
+  const guessNames = shortNames(members);
+  const [guessingSong, setGuessingSong] = useState<RoundSong | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -569,8 +575,13 @@ function Voting({
   function setGuess(submissionId: string, guessedUserId: string | undefined) {
     setGuesses((current) => {
       const next = new Map(current);
-      if (guessedUserId) next.set(submissionId, guessedUserId);
-      else next.delete(submissionId);
+      if (guessedUserId) {
+        // Everyone picked one song, so guessing someone here takes them off any other song.
+        for (const [songId, userId] of current) {
+          if (userId === guessedUserId && songId !== submissionId) next.delete(songId);
+        }
+        next.set(submissionId, guessedUserId);
+      } else next.delete(submissionId);
       return next;
     });
   }
@@ -579,7 +590,7 @@ function Voting({
     const ok = await confirmChoice(
       'Lock in your ranking?',
       group.guessing_enabled
-        ? "Once it's saved you can't change your ranking, guesses or comments."
+        ? `Once it's saved you can't change your ranking, guesses or comments.${unguessedNote(order, guesses)}`
         : "Once it's saved you can't change your ranking or comments.",
       'Lock it in'
     );
@@ -629,50 +640,37 @@ function Voting({
         pointsFor={(position) => pointsForPosition(position, order.length, details.group)}
         comments={comments}
         onCommentChange={(songId, comment) => setComments((current) => ({ ...current, [songId]: comment }))}
+        guessing={
+          group.guessing_enabled
+            ? {
+                guessFor: (songId) => {
+                  const guessed = guesses.get(songId);
+                  return guessed ? guessNames.get(guessed) : undefined;
+                },
+                onGuessPress: setGuessingSong,
+              }
+            : undefined
+        }
         header={
           <View style={styles.votingHeader}>
             {header}
             <PlaylistCard details={details} />
             <ThemedText themeColor="textSecondary">
               Hold a song and drag it to rank it. Put your favourite at the top. Tap a song to hear it.
-              Once you save, your ranking is locked in and you&apos;ll see the points so far.
+              {group.guessing_enabled
+                ? ` Tap Who picked it? to guess who chose each song: every right guess is worth ${GUESS_BONUS_POINTS} bonus point.`
+                : ''}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {describeRules(details.group)} Tap Add a comment under any song to say something about
+              {describeRules(details.group)} Tap Comment under any song to say something about
               it{mySong ? ', and say something about your own song at the bottom' : ''}. Only you see
-              your comments until the round ends, then everyone sees who said what. Your progress is
-              kept on this phone until you lock it in.
+              your comments{group.guessing_enabled ? ' and guesses' : ''} until the round ends. Your
+              progress is kept on this phone until you lock it in.
             </ThemedText>
           </View>
         }
         footer={
           <View style={styles.votingFooter}>
-            {group.guessing_enabled && (
-              <>
-                <View style={styles.header}>
-                  <SectionLabel>Who picked it?</SectionLabel>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Guess who picked each song. Each right guess is worth {GUESS_BONUS_POINTS} bonus
-                    point, revealed when the round ends.
-                  </ThemedText>
-                </View>
-                {order.map((song) => (
-                  <Card key={song.id}>
-                    <SongRow
-                      trackName={song.track_name}
-                      artistName={song.artist_name}
-                      albumArtUrl={song.album_art_url}
-                      artSize={40}
-                    />
-                    <GuessPicker
-                      players={otherPlayers}
-                      selected={guesses.get(song.id)}
-                      onSelect={(guessed) => setGuess(song.id, guessed)}
-                    />
-                  </Card>
-                ))}
-              </>
-            )}
             {mySong && (
               <Card>
                 <ThemedText type="label" themeColor="textSecondary">
@@ -727,8 +725,28 @@ function Voting({
           </View>
         }
       />
+      {group.guessing_enabled && (
+        <GuessSheet
+          song={guessingSong ? { id: guessingSong.id, trackName: guessingSong.track_name } : null}
+          players={otherPlayers}
+          names={guessNames}
+          guesses={guesses}
+          songLabels={new Map(order.map((s, i) => [s.id, trackLabel(i, order.length)]))}
+          onSelect={setGuess}
+          onClose={() => setGuessingSong(null)}
+        />
+      )}
     </ThemedView>
   );
+}
+
+/** A reminder in the lock-in question when some songs still have no guess. */
+function unguessedNote(order: RoundSong[], guesses: Map<string, string>): string {
+  const missing = order.filter((s) => !guesses.has(s.id)).length;
+  if (missing === 0) return '';
+  return missing === 1
+    ? " You haven't guessed who picked 1 song."
+    : ` You haven't guessed who picked ${missing} songs.`;
 }
 
 /** Players who can vote this round: those who picked a song and are still in the league. */

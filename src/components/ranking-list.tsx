@@ -7,6 +7,7 @@ import ReorderableList, {
   type ReorderableListReorderEvent,
 } from 'react-native-reorderable-list';
 
+import { GuessChip } from '@/components/guess-picker';
 import { SongRow, TrackNumber } from '@/components/song-row';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
@@ -28,6 +29,11 @@ type RankingListProps = {
   /** Your comment on each song, by song id. */
   comments: Record<string, string>;
   onCommentChange: (songId: string, comment: string) => void;
+  /** When guessing is on: who you guessed for a song, and what to do when its chip is tapped. */
+  guessing?: {
+    guessFor: (songId: string) => string | undefined;
+    onGuessPress: (song: RoundSong) => void;
+  };
   header?: ReactElement;
   footer?: ReactElement;
 };
@@ -39,6 +45,7 @@ export function RankingList({
   pointsFor,
   comments,
   onCommentChange,
+  guessing,
   header,
   footer,
 }: RankingListProps) {
@@ -60,6 +67,8 @@ export function RankingList({
           points={pointsFor(index + 1)}
           comment={comments[item.id] ?? ''}
           onCommentChange={(comment) => onCommentChange(item.id, comment)}
+          guess={guessing ? guessing.guessFor(item.id) : undefined}
+          onGuessPress={guessing ? () => guessing.onGuessPress(item) : undefined}
         />
       )}
       ListHeaderComponent={header}
@@ -82,9 +91,13 @@ type RankingRowProps = {
   points: number;
   comment: string;
   onCommentChange: (comment: string) => void;
+  /** First name of who you guessed. */
+  guess: string | undefined;
+  /** Set when guessing is on. */
+  onGuessPress: (() => void) | undefined;
 };
 
-function RankingRow({ song, position, total, points, comment, onCommentChange }: RankingRowProps) {
+function RankingRow({ song, position, total, points, comment, onCommentChange, guess, onGuessPress }: RankingRowProps) {
   const drag = useReorderableDrag();
   const isActive = useIsActive();
   const theme = useTheme();
@@ -126,7 +139,26 @@ function RankingRow({ song, position, total, points, comment, onCommentChange }:
             </View>
           }
         />
-        {commenting ? (
+        {(!commenting || onGuessPress) && (
+          <View style={styles.actions}>
+            {!commenting && (
+              <Pressable
+                onPress={() => setCommenting(true)}
+                hitSlop={Spacing.two}
+                accessibilityRole="button"
+                accessibilityLabel={`Add a comment on ${song.track_name}`}
+                style={({ pressed }) => [styles.addComment, { borderColor: theme.accent }, pressed && styles.pressed]}>
+                <ThemedText type="smallBold" themeColor="accent">
+                  💬 Comment
+                </ThemedText>
+              </Pressable>
+            )}
+            {onGuessPress && (
+              <GuessChip guessed={guess} trackName={song.track_name} onPress={onGuessPress} />
+            )}
+          </View>
+        )}
+        {commenting && (
           <TextField
             value={comment}
             onChangeText={onCommentChange}
@@ -138,17 +170,6 @@ function RankingRow({ song, position, total, points, comment, onCommentChange }:
             style={[styles.comment, { backgroundColor: theme.backgroundElement }]}
             accessibilityLabel={`Comment on ${song.track_name}`}
           />
-        ) : (
-          <Pressable
-            onPress={() => setCommenting(true)}
-            hitSlop={Spacing.two}
-            accessibilityRole="button"
-            accessibilityLabel={`Add a comment on ${song.track_name}`}
-            style={({ pressed }) => [styles.addComment, { borderColor: theme.accent }, pressed && styles.pressed]}>
-            <ThemedText type="smallBold" themeColor="accent">
-              💬 Add a comment
-            </ThemedText>
-          </Pressable>
         )}
       </ThemedView>
     </Pressable>
@@ -202,9 +223,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
   },
-  addComment: {
-    alignSelf: 'flex-start',
+  // Lines up with the song title, past the track number.
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.two,
     marginLeft: 24 + Spacing.three,
+  },
+  addComment: {
     paddingVertical: Spacing.one,
     paddingHorizontal: Spacing.three,
     borderWidth: 1,
