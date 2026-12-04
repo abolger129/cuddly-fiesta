@@ -36,6 +36,7 @@ import { nameOf } from '@/lib/group-data';
 import { findSimilarPicks, loadRoundDetails, type RoundDetails } from '@/lib/round-data';
 import { addRankingNote, rankingNoteRoom, splitRankingNote } from '@/lib/own-song-note';
 import { reportPlayer } from '@/lib/safety';
+import { shortNames } from '@/lib/short-names';
 import { artistTakenMessage, describeSimilarPicks, EXACT_SONG_TAKEN, isExactSongTaken } from '@/lib/similar-picks';
 import {
   describeRules,
@@ -558,7 +559,7 @@ function Voting({
   const otherPlayers = members.filter(
     (m) => m.id !== userId && (!details.voterStatus || details.voterStatus.has(m.id))
   );
-  const allPlayerIds = members.map((m) => m.id);
+  const guessNames = shortNames(members);
   const [guessingSong, setGuessingSong] = useState<RoundSong | null>(null);
 
   useEffect(() => {
@@ -643,8 +644,8 @@ function Voting({
           group.guessing_enabled
             ? {
                 guessFor: (songId) => {
-                  const player = members.find((m) => m.id === guesses.get(songId));
-                  return player ? { player, color: playerColor(player.id, allPlayerIds, 'light') } : undefined;
+                  const guessed = guesses.get(songId);
+                  return guessed ? guessNames.get(guessed) : undefined;
                 },
                 onGuessPress: setGuessingSong,
               }
@@ -728,7 +729,7 @@ function Voting({
         <GuessSheet
           song={guessingSong ? { id: guessingSong.id, trackName: guessingSong.track_name } : null}
           players={otherPlayers}
-          allPlayerIds={allPlayerIds}
+          names={guessNames}
           guesses={guesses}
           songLabels={new Map(order.map((s, i) => [s.id, trackLabel(i, order.length)]))}
           onSelect={setGuess}

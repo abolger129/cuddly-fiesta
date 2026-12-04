@@ -1,22 +1,20 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
-import { MaxContentWidth, playerColor, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Profile } from '@/lib/types';
 
 type GuessChipProps = {
-  /** Who you guessed for this song, if anyone. */
-  guessed: Profile | undefined;
-  color: string | undefined;
+  /** The first name of who you guessed for this song, if anyone. */
+  guessed: string | undefined;
   trackName: string;
   onPress: () => void;
 };
 
 /** The "Who picked it?" chip on a song you're ranking. Shows your guess once you've made one. */
-export function GuessChip({ guessed, color, trackName, onPress }: GuessChipProps) {
+export function GuessChip({ guessed, trackName, onPress }: GuessChipProps) {
   const theme = useTheme();
   return (
     <Pressable
@@ -24,7 +22,7 @@ export function GuessChip({ guessed, color, trackName, onPress }: GuessChipProps
       hitSlop={Spacing.two}
       accessibilityRole="button"
       accessibilityLabel={
-        guessed ? `You guessed ${guessed.display_name || 'someone'} picked ${trackName}. Change guess` : `Guess who picked ${trackName}`
+        guessed ? `You guessed ${guessed} picked ${trackName}. Change guess` : `Guess who picked ${trackName}`
       }
       style={({ pressed }) => [
         styles.chip,
@@ -33,20 +31,11 @@ export function GuessChip({ guessed, color, trackName, onPress }: GuessChipProps
           : { borderColor: theme.accent },
         pressed && styles.pressed,
       ]}>
-      {guessed ? (
-        <Avatar profile={guessed} size={22} color={color} />
-      ) : (
-        <View style={[styles.unknown, { backgroundColor: theme.backgroundSelected }]}>
-          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.unknownText}>
-            ?
-          </ThemedText>
-        </View>
-      )}
       <ThemedText
         type="smallBold"
         numberOfLines={1}
         style={[styles.chipText, { color: guessed ? theme.onAccent : theme.accent }]}>
-        {guessed ? guessed.display_name || 'Someone' : 'Who picked it?'}
+        {guessed ? `Guess: ${guessed}` : 'Who picked it?'}
       </ThemedText>
     </Pressable>
   );
@@ -56,8 +45,8 @@ type GuessSheetProps = {
   /** The song being guessed, or null when the sheet is closed. */
   song: { id: string; trackName: string } | null;
   players: Profile[];
-  /** Every player in the league, for steady avatar colors. */
-  allPlayerIds: string[];
+  /** First names to show, by player id. */
+  names: Map<string, string>;
   /** Your guesses so far: song id to player id. */
   guesses: Map<string, string>;
   /** Short labels such as A2 for each song, to say where a player is already guessed. */
@@ -67,11 +56,11 @@ type GuessSheetProps = {
 };
 
 /**
- * Slides up from the bottom with everyone's avatar in a grid. Players you've
+ * Slides up from the bottom with everyone's first name as a tap target. Players you've
  * already guessed for another song are faded and say which one; picking them
  * moves the guess here.
  */
-export function GuessSheet({ song, players, allPlayerIds, guesses, songLabels, onSelect, onClose }: GuessSheetProps) {
+export function GuessSheet({ song, players, names, guesses, songLabels, onSelect, onClose }: GuessSheetProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const current = song ? guesses.get(song.id) : undefined;
@@ -84,7 +73,7 @@ export function GuessSheet({ song, players, allPlayerIds, guesses, songLabels, o
   const sorted = [...players].sort(
     (a, b) =>
       Number(usedOn.has(a.id)) - Number(usedOn.has(b.id)) ||
-      (a.display_name || '').localeCompare(b.display_name || '')
+      (names.get(a.id) ?? '').localeCompare(names.get(b.id) ?? '')
   );
 
   function pick(userId: string) {
@@ -109,7 +98,7 @@ export function GuessSheet({ song, players, allPlayerIds, guesses, songLabels, o
                 Who picked {song?.trackName ?? 'it'}?
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {usedOn.size > 0 ? 'Faded names are already a guess on another song. Tap one to move it here.' : 'Tap a name to guess.'}
+                {usedOn.size > 0 ? 'Greyed names are already a guess on another song. Tap one to move it here.' : 'Tap a name to guess.'}
               </ThemedText>
             </View>
             <Pressable onPress={onClose} hitSlop={Spacing.three} accessibilityRole="button" accessibilityLabel="Close">
@@ -122,27 +111,30 @@ export function GuessSheet({ song, players, allPlayerIds, guesses, songLabels, o
             {sorted.map((p) => {
               const selected = p.id === current;
               const used = usedOn.get(p.id);
+              const name = names.get(p.id) ?? (p.display_name || 'Someone');
               return (
                 <Pressable
                   key={p.id}
                   onPress={() => pick(p.id)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`${p.display_name || 'Someone'}${used ? `, already guessed for ${used}` : ''}`}
-                  style={({ pressed }) => [styles.player, pressed && styles.pressed]}>
-                  <View style={[styles.ring, { borderColor: selected ? theme.accent : 'transparent' }, used && !selected && styles.faded]}>
-                    <Avatar profile={p} size={52} color={playerColor(p.id, allPlayerIds, 'light')} />
-                  </View>
+                  accessibilityLabel={`${name}${used ? `, already guessed for ${used}` : ''}`}
+                  style={({ pressed }) => [
+                    styles.name,
+                    selected
+                      ? { backgroundColor: theme.accent, borderColor: theme.accent }
+                      : { borderColor: used ? theme.rule : theme.accent },
+                    pressed && styles.pressed,
+                  ]}>
                   <ThemedText
-                    type={selected ? 'smallBold' : 'small'}
+                    type="smallBold"
                     numberOfLines={1}
-                    themeColor={selected ? 'accent' : used ? 'textSecondary' : 'text'}
-                    style={styles.name}>
-                    {p.display_name || 'Someone'}
+                    style={{ color: selected ? theme.onAccent : used ? theme.textSecondary : theme.accent }}>
+                    {name}
                   </ThemedText>
                   {used && !selected && (
                     <ThemedText type="mono" themeColor="textSecondary" style={styles.usedOn}>
-                      on {used}
+                      {used}
                     </ThemedText>
                   )}
                 </Pressable>
@@ -175,24 +167,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     maxWidth: 200,
-    paddingVertical: Spacing.half,
-    paddingLeft: Spacing.half,
-    paddingRight: Spacing.three,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.three,
     borderWidth: 1,
     borderRadius: 999,
   },
   chipText: {
     flexShrink: 1,
-  },
-  unknown: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unknownText: {
-    lineHeight: 16,
   },
   backdrop: {
     flex: 1,
@@ -229,24 +210,16 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: Spacing.three,
-  },
-  player: {
-    width: '25%',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.one,
-  },
-  ring: {
-    padding: 3,
-    borderWidth: 3,
-    borderRadius: 999,
-  },
-  faded: {
-    opacity: 0.35,
+    gap: Spacing.two,
   },
   name: {
-    marginTop: Spacing.one,
-    textAlign: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    minHeight: 44,
+    paddingHorizontal: Spacing.three,
+    borderWidth: 1,
+    borderRadius: 999,
   },
   usedOn: {
     fontSize: 11,

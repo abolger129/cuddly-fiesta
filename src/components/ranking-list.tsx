@@ -17,7 +17,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { songUrl } from '@/lib/song-links';
 import { trackLabel } from '@/lib/track-labels';
-import type { Profile, RoundSong } from '@/lib/types';
+import type { RoundSong } from '@/lib/types';
 
 export const MAX_COMMENT_LENGTH = 280;
 
@@ -31,7 +31,7 @@ type RankingListProps = {
   onCommentChange: (songId: string, comment: string) => void;
   /** When guessing is on: who you guessed for a song, and what to do when its chip is tapped. */
   guessing?: {
-    guessFor: (songId: string) => { player: Profile; color: string } | undefined;
+    guessFor: (songId: string) => string | undefined;
     onGuessPress: (song: RoundSong) => void;
   };
   header?: ReactElement;
@@ -91,7 +91,8 @@ type RankingRowProps = {
   points: number;
   comment: string;
   onCommentChange: (comment: string) => void;
-  guess: { player: Profile; color: string } | undefined;
+  /** First name of who you guessed. */
+  guess: string | undefined;
   /** Set when guessing is on. */
   onGuessPress: (() => void) | undefined;
 };
@@ -153,7 +154,7 @@ function RankingRow({ song, position, total, points, comment, onCommentChange, g
               </Pressable>
             )}
             {onGuessPress && (
-              <GuessChip guessed={guess?.player} color={guess?.color} trackName={song.track_name} onPress={onGuessPress} />
+              <GuessChip guessed={guess} trackName={song.track_name} onPress={onGuessPress} />
             )}
           </View>
         )}
