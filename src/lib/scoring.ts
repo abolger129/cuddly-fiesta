@@ -22,13 +22,19 @@ import type { Group, Guess, Ranking, Submission } from './types';
  * Votes copied in from a league imported from another app keep that app's
  * exact points (imported_points), whatever their position.
  *
+ * No vote, no points (groups.no_vote_no_points, on for leagues made from
+ * December 2026): a player who picked a song but cast no votes in a round gets
+ * 0 points for that song. Rounds imported from another app keep their points
+ * as they were. Mirrors round_song_points in the database.
+ *
  * In groups with guessing turned on, each correct guess at who picked a song
  * earns the guesser GUESS_BONUS_POINTS (one point).
  */
 export const GUESS_BONUS_POINTS = 1;
 
 /** A league's ranking rules. */
-export type ScoringRules = Pick<Group, 'points_cap' | 'downvotes' | 'negative_points'>;
+export type ScoringRules = Pick<Group, 'points_cap' | 'downvotes' | 'negative_points'> &
+  Partial<Pick<Group, 'no_vote_no_points'>>;
 
 export const DEFAULT_RULES: ScoringRules = { points_cap: null, downvotes: false, negative_points: false };
 
@@ -88,11 +94,37 @@ export function votesBySong(rankings: Ranking[], rules: ScoringRules = DEFAULT_R
   return votes;
 }
 
-/** Points per submission id for one round. */
-export function scoreRound(rankings: Ranking[], rules: ScoringRules = DEFAULT_RULES): Map<string, number> {
+/**
+ * The players who picked a song in a round but cast no votes in it, so their
+ * song scores nothing. Pass one round's rankings; submissions from other
+ * rounds are ignored. Empty for rounds imported from another app, and for
+ * rounds nobody has voted in yet.
+ */
+export function nonVoters(
+  rankings: Pick<Ranking, 'round_id' | 'voter_id' | 'imported_points'>[],
+  submissions: Pick<Submission, 'round_id' | 'user_id'>[]
+): Set<string> {
+  if (rankings.length === 0 || rankings.some((r) => r.imported_points != null)) return new Set();
+  const roundId = rankings[0].round_id;
+  const voted = new Set(rankings.map((r) => r.voter_id));
+  return new Set(submissions.filter((s) => s.round_id === roundId && !voted.has(s.user_id)).map((s) => s.user_id));
+}
+
+/**
+ * Points per submission id for one round. When the league plays "no vote, no
+ * points", pass the round's submissions so songs picked by players who didn't
+ * vote get 0.
+ */
+export function scoreRound(
+  rankings: Ranking[],
+  rules: ScoringRules = DEFAULT_RULES,
+  submissions: Pick<Submission, 'id' | 'round_id' | 'user_id'>[] = []
+): Map<string, number> {
+  const skipped = rules.no_vote_no_points ? nonVoters(rankings, submissions) : new Set<string>();
+  const skippedSongs = new Set(submissions.filter((s) => skipped.has(s.user_id)).map((s) => s.id));
   const points = new Map<string, number>();
   for (const [submissionId, votes] of votesBySong(rankings, rules)) {
-    points.set(submissionId, votes.reduce((sum, v) => sum + v.points, 0));
+    points.set(submissionId, skippedSongs.has(submissionId) ? 0 : votes.reduce((sum, v) => sum + v.points, 0));
   }
   return points;
 }
@@ -134,7 +166,7 @@ export type Standing = {
  * groups with guessing turned on.
  */
 export function leaderboard(
-  submissions: Pick<Submission, 'id' | 'user_id'>[],
+  submissions: Pick<Submission, 'id' | 'round_id' | 'user_id'>[],
   rankings: Ranking[],
   memberIds: string[],
   rules: ScoringRules = DEFAULT_RULES,
@@ -148,7 +180,7 @@ export function leaderboard(
     rankingsByRound.set(r.round_id, [...(rankingsByRound.get(r.round_id) ?? []), r]);
   }
   for (const roundRankings of rankingsByRound.values()) {
-    for (const [submissionId, points] of scoreRound(roundRankings, rules)) {
+    for (const [submissionId, points] of scoreRound(roundRankings, rules, submissions)) {
       const owner = submissionOwner.get(submissionId);
       if (owner) totals.set(owner, (totals.get(owner) ?? 0) + points);
     }

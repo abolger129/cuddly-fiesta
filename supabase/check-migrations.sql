@@ -39,6 +39,7 @@ checks(migration, ok) as (values
   ('20261201010000_winner_picks_category',    exists (select 1 from col where tbl = 'groups' and c = 'winner_picks_category') and exists (select 1 from fn where name = 'choose_next_category')),
   ('20261201020000_nudge_faster_when_few_left', exists (select 1 from col where tbl = 'groups' and c = 'nudge_tiers') and exists (select 1 from fn where name = 'round_nudge_status')),
   ('20261201030000_one_song_per_artist',     exists (select 1 from col where tbl = 'groups' and c = 'one_song_per_artist') and exists (select 1 from fn where name = 'artist_taken')),
-  ('20261201040000_nudge_log',                 exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'nudge_log') and exists (select 1 from fn where name = 'nudge_round' and body like '%nudge_log%'))
+  ('20261201040000_nudge_log',                 exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'nudge_log') and exists (select 1 from fn where name = 'nudge_round' and body like '%nudge_log%')),
+  ('20261204000000_no_vote_no_points',        exists (select 1 from col where tbl = 'groups' and c = 'no_vote_no_points') and exists (select 1 from fn where name = 'round_song_points' and body like '%No vote, no points%'))
 )
 select migration, case when ok then 'ok' else 'MISSING' end as status from checks order by migration;

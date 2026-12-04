@@ -62,7 +62,7 @@ export type SongScore = { submission: Submission; points: number };
 export function songScores(league: LeagueRecord): SongScore[] {
   const points = new Map<string, number>();
   for (const roundRankings of groupBy(league.rankings, (r) => r.round_id).values()) {
-    for (const [id, p] of scoreRound(roundRankings, league.group)) points.set(id, p);
+    for (const [id, p] of scoreRound(roundRankings, league.group, league.submissions)) points.set(id, p);
   }
   return league.submissions
     .map((submission) => ({ submission, points: points.get(submission.id) ?? 0 }))
