@@ -41,6 +41,7 @@ import { artistTakenMessage, describeSimilarPicks, EXACT_SONG_TAKEN, isExactSong
 import {
   describeRules,
   GUESS_BONUS_POINTS,
+  nonVoters,
   pointsForPosition,
   scoreGuesses,
   scoreRound,
@@ -865,8 +866,9 @@ function VotedOrSittingOut({ details, isCreator, onChanged }: StageProps) {
 
 function Results({ details, userId, isCreator, onChanged }: StageProps & { userId: string }) {
   const { group, round, submissions, rankings, guesses, members, comments } = details;
-  const points = scoreRound(rankings, group);
+  const points = scoreRound(rankings, group, submissions);
   const votes = votesBySong(rankings, group);
+  const didNotVote = group.no_vote_no_points ? nonVoters(rankings, submissions) : new Set<string>();
   const results = [...submissions].sort((a, b) => (points.get(b.id) ?? 0) - (points.get(a.id) ?? 0));
   const winner = results[0];
   const theme = useTheme();
@@ -953,6 +955,11 @@ function Results({ details, userId, isCreator, onChanged }: StageProps & { userI
               />
               <View style={styles.creditNotes}>
                 {guessing && <GuessReveal submissionId={s.id} guesses={guesses} details={details} userId={userId} />}
+                {didNotVote.has(s.user_id) && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    No points: {nameOf(members, s.user_id)} didn{'\''}t vote this round.
+                  </ThemedText>
+                )}
                 <SongVotes
                   votes={votes.get(s.id) ?? []}
                   comments={comments.filter((c) => c.submission_id === s.id)}

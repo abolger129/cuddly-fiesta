@@ -5,6 +5,7 @@ import {
   DEFAULT_RULES,
   GUESS_BONUS_POINTS,
   leaderboard,
+  nonVoters,
   pointsForPosition,
   scoreGuesses,
   scoreRound,
@@ -24,11 +25,11 @@ test('a voter gives their favourite the most points', () => {
 
 test('leaderboard adds up points across rounds and includes members with no points', () => {
   const submissions = [
-    { id: 'a1', user_id: 'anna' },
-    { id: 'b1', user_id: 'bob' },
-    { id: 'c1', user_id: 'cat' },
-    { id: 'a2', user_id: 'anna' },
-    { id: 'b2', user_id: 'bob' },
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'b1', round_id: 'r1', user_id: 'bob' },
+    { id: 'c1', round_id: 'r1', user_id: 'cat' },
+    { id: 'a2', round_id: 'r2', user_id: 'anna' },
+    { id: 'b2', round_id: 'r2', user_id: 'bob' },
   ];
   const rankings = [
     ...rank('r1', 'anna', ['b1', 'c1']),
@@ -90,9 +91,9 @@ const guess = (guesser_id: string, submission_id: string, guessed_user_id: strin
 
 test('only correct guesses earn bonus points', () => {
   const submissions = [
-    { id: 'a1', user_id: 'anna' },
-    { id: 'b1', user_id: 'bob' },
-    { id: 'c1', user_id: 'cat' },
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'b1', round_id: 'r1', user_id: 'bob' },
+    { id: 'c1', round_id: 'r1', user_id: 'cat' },
   ];
   const points = scoreGuesses(
     [guess('anna', 'b1', 'bob'), guess('anna', 'c1', 'bob'), guess('bob', 'a1', 'cat')],
@@ -104,8 +105,8 @@ test('only correct guesses earn bonus points', () => {
 
 test('leaderboard adds guess bonuses to ranking points', () => {
   const submissions = [
-    { id: 'a1', user_id: 'anna' },
-    { id: 'b1', user_id: 'bob' },
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'b1', round_id: 'r1', user_id: 'bob' },
   ];
   const rankings = [...rank('r1', 'anna', ['b1']), ...rank('r1', 'bob', ['a1'])];
 
@@ -150,4 +151,57 @@ test('votesBySong uses imported points where a vote has them', () => {
   assert.deepEqual(votes.get('songA'), [{ voter_id: 'bob', points: 7 }]);
   assert.deepEqual(votes.get('songC'), [{ voter_id: 'bob', points: 0 }]);
   assert.equal(scoreRound(rankings).get('songA'), 7);
+});
+
+const NO_VOTE_NO_POINTS: ScoringRules = { ...DEFAULT_RULES, no_vote_no_points: true };
+
+test("no vote, no points: a player who didn't vote gets nothing for their song", () => {
+  const submissions = [
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'b1', round_id: 'r1', user_id: 'bob' },
+    { id: 'c1', round_id: 'r1', user_id: 'cat' },
+  ];
+  // Cat picked a song but never ranked.
+  const rankings = [...rank('r1', 'anna', ['c1', 'b1']), ...rank('r1', 'bob', ['c1', 'a1'])];
+
+  assert.deepEqual([...nonVoters(rankings, submissions)], ['cat']);
+  const points = scoreRound(rankings, NO_VOTE_NO_POINTS, submissions);
+  assert.equal(points.get('c1'), 0);
+  assert.equal(points.get('a1'), 1);
+  assert.equal(points.get('b1'), 1);
+  // Leagues without the rule keep the old scoring.
+  assert.equal(scoreRound(rankings, DEFAULT_RULES, submissions).get('c1'), 4);
+
+  assert.deepEqual(leaderboard(submissions, rankings, ['anna', 'bob', 'cat'], NO_VOTE_NO_POINTS), [
+    { userId: 'anna', points: 1 },
+    { userId: 'bob', points: 1 },
+    { userId: 'cat', points: 0 },
+  ]);
+});
+
+test('no vote, no points only counts votes in the same round', () => {
+  const submissions = [
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'b1', round_id: 'r1', user_id: 'bob' },
+    { id: 'a2', round_id: 'r2', user_id: 'anna' },
+    { id: 'b2', round_id: 'r2', user_id: 'bob' },
+  ];
+  // Both vote in round 1; only Anna votes in round 2.
+  const rankings = [...rank('r1', 'anna', ['b1']), ...rank('r1', 'bob', ['a1']), ...rank('r2', 'anna', ['b2'])];
+
+  assert.deepEqual(leaderboard(submissions, rankings, ['anna', 'bob'], NO_VOTE_NO_POINTS), [
+    { userId: 'anna', points: 1 },
+    { userId: 'bob', points: 1 },
+  ]);
+});
+
+test('imported rounds keep their points even for players who did not vote', () => {
+  const submissions = [
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'm1', round_id: 'r1', user_id: 'mel' },
+  ];
+  const rankings: Ranking[] = [{ round_id: 'r1', voter_id: 'anna', submission_id: 'm1', position: 1, imported_points: 5 }];
+
+  assert.equal(nonVoters(rankings, submissions).size, 0);
+  assert.equal(scoreRound(rankings, NO_VOTE_NO_POINTS, submissions).get('m1'), 5);
 });

@@ -31,6 +31,8 @@ export type Group = {
   downvotes: boolean;
   /** Songs ranked below the max keep counting down into the negatives instead of getting 0. */
   negative_points: boolean;
+  /** A player who picks a song but doesn't vote gets 0 points for that round. Missing until the migration runs. */
+  no_vote_no_points?: boolean;
   /** Hours to pick a song once a round opens. null means no timer. */
   submit_hours: number | null;
   /** Hours to rank once ranking starts. null means no timer. */
