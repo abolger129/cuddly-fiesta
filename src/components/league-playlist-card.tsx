@@ -26,7 +26,10 @@ export function LeaguePlaylistCard({ details }: LeaguePlaylistCardProps) {
   // Submissions only cover finished rounds; songs typed in by hand are skipped.
   const roundNumber = new Map(rounds.map((r) => [r.id, r.round_number]));
   const inRoundOrder = inPlayOrder(submissions, roundNumber);
-  const trackCount = new Set(inRoundOrder.flatMap((s) => (s.spotify_track_id ? [s.spotify_track_id] : []))).size;
+  // Spectators can't update the playlist, only open it.
+  const trackCount = details.spectating
+    ? 0
+    : new Set(inRoundOrder.flatMap((s) => (s.spotify_track_id ? [s.spotify_track_id] : []))).size;
 
   const [syncing, setSyncing] = useState(trackCount > 0);
   const [failed, setFailed] = useState<string | null>(null);

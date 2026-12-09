@@ -7,7 +7,7 @@ import { Button } from '@/components/button';
 import { Figure, ScribbleCircle } from '@/components/doodles';
 import { Screen } from '@/components/screen';
 import { SectionLabel } from '@/components/section-label';
-import { Sleeve, Sticker } from '@/components/sleeve';
+import { Sleeve, Stamp, Sticker } from '@/components/sleeve';
 import { statusText } from '@/components/status-label';
 import { ThemedText } from '@/components/themed-text';
 import { colorForId, Fonts, OnSleeve, Spacing } from '@/constants/theme';
@@ -43,7 +43,12 @@ export default function GroupsScreen() {
 
       {current.length > 0 && <SectionLabel>Your leagues</SectionLabel>}
       {current.map((group) => (
-        <CurrentLeague key={group.id} group={group} yourTurn={!!data?.yourTurn.has(group.id)} />
+        <CurrentLeague
+          key={group.id}
+          group={group}
+          yourTurn={!!data?.yourTurn.has(group.id)}
+          watching={!!data?.watching.has(group.id)}
+        />
       ))}
 
       {past.length > 0 && <SectionLabel>Past leagues</SectionLabel>}
@@ -107,7 +112,15 @@ function HeaderButtons({ me, showStats }: { me: LeagueHistory['me']; showStats: 
 }
 
 /** A league in progress: where it's up to, and a sticker if it's waiting on you. */
-function CurrentLeague({ group, yourTurn }: { group: LeagueHistory['groups'][number]; yourTurn: boolean }) {
+function CurrentLeague({
+  group,
+  yourTurn,
+  watching,
+}: {
+  group: LeagueHistory['groups'][number];
+  yourTurn: boolean;
+  watching: boolean;
+}) {
   const open = group.rounds.find((r) => r.status === 'submitting' || r.status === 'voting');
   const played = group.rounds.filter((r) => r.status === 'finished').length;
   const kicker = open
@@ -119,7 +132,7 @@ function CurrentLeague({ group, yourTurn }: { group: LeagueHistory['groups'][num
     <Sleeve
       color={colorForId(group.id)}
       kicker={kicker}
-      stamp={yourTurn ? <Sticker text="Your turn" /> : undefined}
+      stamp={yourTurn ? <Sticker text="Your turn" /> : watching ? <Stamp text="Watching" /> : undefined}
       title={group.name}
       onPress={() => router.push(`/group/${group.id}`)}>
       {open && (

@@ -21,9 +21,13 @@ export type GroupDetails = {
   suggestions: CategorySuggestion[];
   /** Players you blocked. Their names and avatars are already hidden in members. */
   blockedIds: Set<string>;
+  /** Friends watching the league. They never count as players. */
+  spectators: Profile[];
+  /** You're watching this league, not playing in it. */
+  spectating: boolean;
 };
 
-export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
+export async function loadGroupDetails(groupId: string, userId?: string): Promise<GroupDetails> {
   const fetchRounds = () =>
     supabase
       .from('rounds')
@@ -34,7 +38,7 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
       .then((rows) => rows.map(withRoundDefaults));
   const fetchGroup = () =>
     supabase.from('groups').select('*').eq('id', groupId).single().then(check<Group>).then(withGroupDefaults);
-  const [groupAsLoaded, memberRows, roundsAsLoaded, suggestions, blockedIds] = await Promise.all([
+  const [groupAsLoaded, memberRows, roundsAsLoaded, suggestions, blockedIds, spectatorRows] = await Promise.all([
     fetchGroup(),
     supabase
       .from('group_members')
@@ -50,13 +54,19 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
       .order('created_at')
       .then(check<CategorySuggestion[]>),
     loadBlockedIds(),
+    loadSpectators(groupId),
   ]);
+  const members = profilesOf(memberRows);
+  const spectators = profilesOf(spectatorRows);
+  const spectating = !!userId && !members.some((m) => m.id === userId) && spectators.some((s) => s.id === userId);
 
   // Time is up: move rounds on now rather than waiting for the scheduled job.
   let rounds = roundsAsLoaded;
   const now = new Date();
   let group = groupAsLoaded;
   if (
+    // Only players can move rounds on; spectators wait for the scheduled job.
+    !spectating &&
     (rounds.some((r) => isPastDeadline(r, now)) || isCategoryPickOver(group, now)) &&
     (await closeExpiredRounds(groupId))
   ) {
@@ -77,7 +87,7 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
 
   return {
     group,
-    members: maskBlocked(profilesOf(memberRows), blockedIds),
+    members: maskBlocked(members, blockedIds),
     rounds,
     submissions,
     rankings,
@@ -85,7 +95,23 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
     pandering,
     suggestions: withoutBlocked(suggestions, blockedIds),
     blockedIds,
+    spectators: maskBlocked(spectators, blockedIds),
+    spectating,
   };
+}
+
+/**
+ * Who's watching a league. Best effort: before the spectators migration runs
+ * there's no such list, so it comes back empty.
+ */
+export async function loadSpectators(groupId: string): Promise<{ profiles: Profile | null }[]> {
+  const { data, error } = await supabase
+    .from('group_spectators')
+    .select(`profiles (${PROFILE_FIELDS})`)
+    .eq('group_id', groupId)
+    .order('joined_at');
+  if (error) return [];
+  return (data ?? []) as unknown as { profiles: Profile | null }[];
 }
 
 /**

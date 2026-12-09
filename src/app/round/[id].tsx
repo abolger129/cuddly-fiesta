@@ -86,6 +86,21 @@ export default function RoundScreen() {
   const header = <RoundHeader details={data} onExpired={reload} />;
   const isCreator = data.group.created_by === userId;
 
+  // Spectators watch: the playlist while ranking, the results once it's over.
+  if (data.spectating) {
+    return (
+      <Screen refreshing={loading} onRefresh={reload}>
+        {title}
+        {header}
+        {data.round.status === 'finished' ? (
+          <Results details={data} userId={userId} isCreator={false} onChanged={reload} />
+        ) : (
+          <Spectating details={data} />
+        )}
+      </Screen>
+    );
+  }
+
   // Ranking uses its own scrolling list so rows can be dragged. Once your
   // ranking is in, or if you didn't pick a song, there's nothing to drag.
   if (data.round.status === 'voting' && data.progress.has_submitted && !data.progress.has_ranked) {
@@ -929,6 +944,54 @@ function VotedOrSittingOut({ details, isCreator, onChanged }: StageProps) {
   );
 }
 
+/** What a spectator sees before a round is over: the playlist once there is one. */
+function Spectating({ details }: { details: RoundDetails }) {
+  const { round, songs } = details;
+  const theme = useTheme();
+  const note =
+    round.status === 'upcoming'
+      ? "This round hasn't started yet."
+      : round.status === 'submitting'
+        ? 'The players are picking their songs. The playlist shows up here once ranking starts.'
+        : "The players are ranking these songs. Who picked what and the points show up here when the round ends.";
+  return (
+    <>
+      <Card>
+        <ThemedText type="smallBold">You&apos;re watching this league</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {note}
+        </ThemedText>
+      </Card>
+      {round.status === 'voting' && (
+        <>
+          <PlaylistCard details={details} readOnly />
+          <SectionLabel>The songs</SectionLabel>
+          <View>
+            {songs.map((s, i) => {
+              const url = songUrl(s);
+              return (
+                <Pressable
+                  key={s.id}
+                  disabled={!url}
+                  onPress={() => url && Linking.openURL(url)}
+                  style={({ pressed }) => [styles.credit, { borderBottomColor: theme.rule }, pressed && styles.pressed]}>
+                  <SongRow
+                    trackName={s.track_name}
+                    artistName={s.artist_name}
+                    albumArtUrl={s.album_art_url}
+                    leading={<TrackNumber label={trackLabel(i, songs.length)} />}
+                    credit={s.youtube_url ? <YoutubeTag /> : undefined}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      )}
+    </>
+  );
+}
+
 function Results({ details, userId, isCreator, onChanged }: StageProps & { userId: string }) {
   const { group, round, submissions, rankings, guesses, members, comments } = details;
   const points = scoreRound(rankings, group, submissions, details.pandering);
@@ -981,7 +1044,7 @@ function Results({ details, userId, isCreator, onChanged }: StageProps & { userI
           {winnerSpotted} of {winnerGuesses.length} guessed {nameOf(members, winner.user_id)}
         </ThemedText>
       )}
-      <PlaylistCard details={details} />
+      <PlaylistCard details={details} readOnly={details.spectating} />
       <SectionLabel>The credits</SectionLabel>
       <View>
         {results.map((s, i) => {

@@ -11,6 +11,8 @@ import { makeRoundPlaylist } from '@/lib/spotify';
 
 type PlaylistCardProps = {
   details: RoundDetails;
+  /** For spectators: show the playlist if there is one, never try to make it. */
+  readOnly?: boolean;
 };
 
 /**
@@ -19,10 +21,10 @@ type PlaylistCardProps = {
  * ranking starts, so nobody has to connect Spotify. Anyone can also share the
  * song list as text.
  */
-export function PlaylistCard({ details }: PlaylistCardProps) {
+export function PlaylistCard({ details, readOnly = false }: PlaylistCardProps) {
   const { round, group, songs } = details;
   const [url, setUrl] = useState(round.playlist_url);
-  const spotifySongs = songs.filter((s) => s.spotify_track_id).length;
+  const spotifySongs = readOnly ? 0 : songs.filter((s) => s.spotify_track_id).length;
   const [making, setMaking] = useState(!round.playlist_url && spotifySongs > 0);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -73,6 +75,10 @@ export function PlaylistCard({ details }: PlaylistCardProps) {
         </>
       ) : making ? (
         <Button title="Making the Spotify playlist…" onPress={() => {}} loading disabled />
+      ) : readOnly ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          The Spotify playlist shows up here once a player opens the round. Pull down to check again.
+        </ThemedText>
       ) : null}
       <Button title="Share the song list" variant="secondary" onPress={shareSongList} disabled={songs.length === 0} />
       {youtubeNote}

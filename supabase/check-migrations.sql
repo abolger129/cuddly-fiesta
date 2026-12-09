@@ -43,6 +43,8 @@ checks(migration, ok) as (values
   ('20261202000000_anonymous_nudges',          exists (select 1 from fn where name = 'nudge_round' and body like '%Someone nudged you%')),
   ('20261204000000_no_vote_no_points',        exists (select 1 from col where tbl = 'groups' and c = 'no_vote_no_points') and exists (select 1 from fn where name = 'round_song_points' and body like '%No vote, no points%')),
   ('20261209000000_pandering_calls',          exists (select 1 from col where tbl = 'groups' and c = 'pandering_calls') and exists (select 1 from fn where name = 'pandering_tallies')
-                                              and exists (select 1 from fn where name = 'round_song_points' and body like '%pandering_calls%'))
+                                              and exists (select 1 from fn where name = 'round_song_points' and body like '%pandering_calls%')),
+  ('20261209010000_spectators',               exists (select 1 from tb where name = 'group_spectators') and exists (select 1 from col where tbl = 'groups' and c = 'spectator_code')
+                                              and exists (select 1 from fn where name = 'join_group' and body like '%spectator_code%'))
 )
 select migration, case when ok then 'ok' else 'MISSING' end as status from checks order by migration;

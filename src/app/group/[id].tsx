@@ -41,7 +41,8 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { session } = useAuth();
   const theme = useTheme();
-  const load = useCallback(() => loadGroupDetails(id), [id]);
+  const myId = session?.user.id;
+  const load = useCallback(() => loadGroupDetails(id, myId), [id, myId]);
   const { data, error, loading, reload } = useLoader(load);
   const [starting, setStarting] = useState(false);
   const [savingGuessing, setSavingGuessing] = useState(false);
@@ -59,7 +60,7 @@ export default function GroupScreen() {
     );
   }
 
-  const { group, members, rounds, submissions, rankings, guesses, pandering } = data;
+  const { group, members, rounds, submissions, rankings, guesses, pandering, spectators, spectating } = data;
   const isCreator = group.created_by === session?.user.id;
   const standings = leaderboard(submissions, rankings, members.map((m) => m.id), group, guesses, pandering);
   const finishedCount = rounds.filter((r) => r.status === 'finished').length;
@@ -145,6 +146,29 @@ export default function GroupScreen() {
     if (!alertOnError('Could not remove the player', error)) reload();
   }
 
+  async function removeSpectator(spectator: Profile) {
+    const mine = spectator.id === session?.user.id;
+    const name = spectator.display_name || 'this spectator';
+    const ok = await confirmDestructive(
+      mine ? `Stop watching ${group.name}?` : `Remove ${name}?`,
+      mine
+        ? 'You can watch again later with the spectator code.'
+        : 'They stop watching the league. They can come back with the spectator code.',
+      mine ? 'Stop watching' : 'Remove',
+    );
+    if (!ok) return;
+    setRemoving(spectator.id);
+    const { error } = await supabase
+      .from('group_spectators')
+      .delete()
+      .eq('group_id', group.id)
+      .eq('user_id', spectator.id);
+    setRemoving(null);
+    if (alertOnError(mine ? 'Could not stop watching' : 'Could not remove the spectator', error)) return;
+    if (mine) router.replace('/');
+    else reload();
+  }
+
   async function makeHost(member: Profile) {
     const name = member.display_name || 'this player';
     const ok = await confirmDestructive(
@@ -192,12 +216,20 @@ export default function GroupScreen() {
 
       <Sleeve
         color={colorForId(group.id)}
-        kicker={`League · ${members.length} ${members.length === 1 ? 'player' : 'players'}`}
-        stamp={<Stamp text={`Code ${group.invite_code}`} />}
+        kicker={`${spectating ? 'Watching' : 'League'} · ${members.length} ${members.length === 1 ? 'player' : 'players'}`}
+        stamp={<Stamp text={spectating ? 'Spectator' : `Code ${group.invite_code}`} />}
         title={group.name}>
         <RoundProgress rounds={rounds} />
       </Sleeve>
-      {!leagueOver && <InviteCard group={group} />}
+      {!leagueOver && !spectating && <InviteCard group={group} />}
+      {spectating && (
+        <Card>
+          <ThemedText type="smallBold">You&apos;re watching this league</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Open a round for its playlist once ranking starts. Results and standings show up as each round finishes.
+          </ThemedText>
+        </Card>
+      )}
 
       {isCreator && nextRound && !roundInProgress && (
         <Button
@@ -206,7 +238,7 @@ export default function GroupScreen() {
           loading={starting}
         />
       )}
-      <NextCategoryPick details={data} userId={session?.user.id} onChanged={reload} />
+      {!spectating && <NextCategoryPick details={data} userId={session?.user.id} onChanged={reload} />}
 
       <SectionLabel>{finishedCount === rounds.length ? 'Final standings' : 'Standings'}</SectionLabel>
       <View>
@@ -250,11 +282,13 @@ export default function GroupScreen() {
           <SectionLabel>Awards</SectionLabel>
           <LeagueAwards league={data} />
           <FinalPoster details={data} standings={standings} />
-          <Button
-            title="Rematch with the same crew"
-            variant="secondary"
-            onPress={() => router.push({ pathname: '/group/new', params: { rematch: group.id } })}
-          />
+          {!spectating && (
+            <Button
+              title="Rematch with the same crew"
+              variant="secondary"
+              onPress={() => router.push({ pathname: '/group/new', params: { rematch: group.id } })}
+            />
+          )}
         </>
       )}
 
@@ -322,6 +356,49 @@ export default function GroupScreen() {
           </View>
         ))}
       </View>
+
+      {(isCreator || spectators.length > 0) && (
+        <>
+          <SectionLabel>Spectators</SectionLabel>
+          {isCreator && (
+            <ThemedText type="small" themeColor="textSecondary">
+              Friends who aren&apos;t playing can watch: they see each round&apos;s playlist and the results once a round
+              ends. They can&apos;t pick, rank, guess or comment, and they never count as players.
+            </ThemedText>
+          )}
+          {isCreator && !leagueOver && group.spectator_code && (
+            <InviteCard group={group} spectatorCode={group.spectator_code} />
+          )}
+          <View>
+            {spectators.map((m) => (
+              <View key={m.id} style={[styles.standing, { borderBottomColor: theme.rule }]}>
+                <Avatar profile={m} size={28} color={colorForId(m.id)} />
+                <ThemedText type="small" style={styles.grow}>
+                  {m.display_name || 'Someone'}
+                  {m.id === session?.user.id ? ' (you)' : ''}
+                </ThemedText>
+                {isCreator && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove spectator ${m.display_name || ''}`}
+                    disabled={removing !== null}
+                    onPress={() => removeSpectator(m)}
+                    style={({ pressed }) => (pressed || removing === m.id) && styles.pressed}>
+                    <ThemedText type="smallBold" style={{ color: theme.danger }}>
+                      Remove
+                    </ThemedText>
+                  </Pressable>
+                )}
+              </View>
+            ))}
+            {isCreator && spectators.length === 0 && (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
+                Nobody&apos;s watching yet.
+              </ThemedText>
+            )}
+          </View>
+        </>
+      )}
 
       {isCreator ? (
         <>
@@ -451,10 +528,22 @@ export default function GroupScreen() {
             )}
             <BannedArtistsNote leagueBans={group.banned_artists} />
           </Card>
-          {!leagueOver && session && (
+          {!leagueOver && session && !spectating && (
             <SuggestCategory details={data} userId={session.user.id} onChanged={reload} />
           )}
-          <Button title="Leave league" variant="secondary" onPress={leaveLeague} loading={removing !== null} />
+          {spectating ? (
+            <Button
+              title="Stop watching"
+              variant="secondary"
+              onPress={() => {
+                const me = spectators.find((m) => m.id === session?.user.id);
+                if (me) removeSpectator(me);
+              }}
+              loading={removing !== null}
+            />
+          ) : (
+            <Button title="Leave league" variant="secondary" onPress={leaveLeague} loading={removing !== null} />
+          )}
         </>
       )}
     </Screen>

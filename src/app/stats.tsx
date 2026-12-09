@@ -13,7 +13,10 @@ import { loadLeagueHistory } from '@/lib/history-data';
 export default function StatsScreen() {
   const { session } = useAuth();
   const { data, error, loading, reload } = useLoader(loadLeagueHistory);
-  const stats = data ? playerStats([...data.records.values()]) : [];
+  // Leagues you only watch aren't part of your stats.
+  const stats = data
+    ? playerStats([...data.records.values()].filter((r) => !data.watching.has(r.group.id)))
+    : [];
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>
