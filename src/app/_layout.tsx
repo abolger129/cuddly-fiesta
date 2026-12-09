@@ -121,6 +121,7 @@ function RootNavigator() {
           <Stack.Screen name="group/join" options={{ title: 'Join a league', presentation: 'modal' }} />
           <Stack.Screen name="group/[id]" options={{ title: '' }} />
           <Stack.Screen name="round/[id]" options={{ title: '' }} />
+          <Stack.Screen name="player/[id]" options={{ title: '' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />

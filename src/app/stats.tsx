@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { Card } from '@/components/card';
@@ -30,7 +31,7 @@ export default function StatsScreen() {
 
 function PlayerCard({ stats, isYou }: { stats: PlayerStats; isYou: boolean }) {
   return (
-    <Card>
+    <Card onPress={() => router.push(`/player/${stats.userId}`)}>
       <ThemedText type="smallBold">
         {stats.name}
         {isYou ? ' (you)' : ''}
