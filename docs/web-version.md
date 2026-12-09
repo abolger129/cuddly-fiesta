@@ -41,7 +41,7 @@ Merging the pull request publishes it. To publish again by hand: repo **Actions 
 
 - **Sign-in:** Google and the emailed code work. Sign in with Apple is iPhone-only, so it isn't shown.
 - **Comments:** every song in the ranking has its comment box open. Press **Tab** to go to the next song's box. Enter starts a new line.
-- **Ranking:** drag a song up or down by its **≡** handle with the mouse.
+- **Ranking:** drag a song up or down by its dotted grip handle on the right with the mouse.
 - **Avatar doodles:** draw with the mouse or a trackpad.
 - **Sharing:** if the browser has no share menu (most desktop browsers), the text is copied so you can paste it into the group chat. Invite links shared from the web open the web version, and a friend who isn't signed in yet lands on the join screen with the code filled in after signing in.
 - **Notifications:** browsers don't get push notifications. Players who also have the phone app still get them there.
