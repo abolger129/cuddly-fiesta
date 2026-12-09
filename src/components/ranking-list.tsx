@@ -1,22 +1,22 @@
-import { useState, type ReactElement } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { useState, type ReactElement } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import ReorderableList, {
   reorderItems,
   useIsActive,
   useReorderableDrag,
   type ReorderableListReorderEvent,
-} from "react-native-reorderable-list";
+} from 'react-native-reorderable-list';
 
-import { GuessChip } from "@/components/guess-picker";
-import { SongRow, TrackNumber } from "@/components/song-row";
-import { TextField } from "@/components/text-field";
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { YoutubeTag } from "@/components/youtube-tag";
-import { MaxContentWidth, Spacing } from "@/constants/theme";
-import { useTheme } from "@/hooks/use-theme";
-import { trackLabel } from "@/lib/track-labels";
-import type { RoundSong } from "@/lib/types";
+import { GuessChip } from '@/components/guess-picker';
+import { SongRow, TrackNumber } from '@/components/song-row';
+import { TextField } from '@/components/text-field';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { YoutubeTag } from '@/components/youtube-tag';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { trackLabel } from '@/lib/track-labels';
+import type { RoundSong } from '@/lib/types';
 
 export const MAX_COMMENT_LENGTH = 280;
 
@@ -64,12 +64,10 @@ export function RankingList({
           position={index + 1}
           total={songs.length}
           points={pointsFor(index + 1)}
-          comment={comments[item.id] ?? ""}
+          comment={comments[item.id] ?? ''}
           onCommentChange={(comment) => onCommentChange(item.id, comment)}
           guess={guessing ? guessing.guessFor(item.id) : undefined}
-          onGuessPress={
-            guessing ? () => guessing.onGuessPress(item) : undefined
-          }
+          onGuessPress={guessing ? () => guessing.onGuessPress(item) : undefined}
         />
       )}
       ListHeaderComponent={header}
@@ -98,35 +96,19 @@ type RankingRowProps = {
   onGuessPress: (() => void) | undefined;
 };
 
-function RankingRow({
-  song,
-  position,
-  total,
-  points,
-  comment,
-  onCommentChange,
-  guess,
-  onGuessPress,
-}: RankingRowProps) {
+function RankingRow({ song, position, total, points, comment, onCommentChange, guess, onGuessPress }: RankingRowProps) {
   const drag = useReorderableDrag();
   const isActive = useIsActive();
   const theme = useTheme();
   // With a keyboard on the web, every comment box is open so you can Tab from one song to the next.
-  const [commenting, setCommenting] = useState(
-    Platform.OS === "web" || comment !== "",
-  );
+  const [commenting, setCommenting] = useState(Platform.OS === 'web' || comment !== '');
 
   return (
     // Only the grip handle drags, and tapping a row does nothing, so scrolling or typing a
     // comment never reorders or opens a song by accident. The league playlist is for listening.
     <ThemedView
-      type={isActive ? "backgroundElement" : "background"}
-      style={[
-        styles.row,
-        { borderBottomColor: isActive ? "transparent" : theme.rule },
-        isActive && styles.lifted,
-      ]}
-    >
+      type={isActive ? 'backgroundElement' : 'background'}
+      style={[styles.row, { borderBottomColor: isActive ? 'transparent' : theme.rule }, isActive && styles.lifted]}>
       <SongRow
         trackName={song.track_name}
         artistName={song.artist_name}
@@ -135,17 +117,10 @@ function RankingRow({
         credit={song.youtube_url ? <YoutubeTag /> : undefined}
         trailing={
           <View style={styles.trailing}>
-            <ThemedText
-              type="mono"
-              themeColor={points < 0 ? "danger" : "textSecondary"}
-            >
+            <ThemedText type="mono" themeColor={points < 0 ? 'danger' : 'textSecondary'}>
               {formatPoints(points)}
             </ThemedText>
-            <DragHandle
-              onDrag={drag}
-              trackName={song.track_name}
-              active={isActive}
-            />
+            <DragHandle onDrag={drag} trackName={song.track_name} active={isActive} />
           </View>
         }
       />
@@ -157,23 +132,14 @@ function RankingRow({
               hitSlop={Spacing.two}
               accessibilityRole="button"
               accessibilityLabel={`Add a comment on ${song.track_name}`}
-              style={({ pressed }) => [
-                styles.addComment,
-                { borderColor: theme.accent },
-                pressed && styles.pressed,
-              ]}
-            >
+              style={({ pressed }) => [styles.addComment, { borderColor: theme.accent }, pressed && styles.pressed]}>
               <ThemedText type="smallBold" themeColor="accent">
                 💬 Comment
               </ThemedText>
             </Pressable>
           )}
           {onGuessPress && (
-            <GuessChip
-              guessed={guess}
-              trackName={song.track_name}
-              onPress={onGuessPress}
-            />
+            <GuessChip guessed={guess} trackName={song.track_name} onPress={onGuessPress} />
           )}
         </View>
       )}
@@ -184,10 +150,8 @@ function RankingRow({
           placeholder="Say something about this song"
           maxLength={MAX_COMMENT_LENGTH}
           multiline
-          autoFocus={Platform.OS !== "web" && comment === ""}
-          onBlur={() =>
-            setCommenting(Platform.OS === "web" || comment.trim() !== "")
-          }
+          autoFocus={Platform.OS !== 'web' && comment === ''}
+          onBlur={() => setCommenting(Platform.OS === 'web' || comment.trim() !== '')}
           style={[styles.comment, { backgroundColor: theme.backgroundElement }]}
           accessibilityLabel={`Comment on ${song.track_name}`}
         />
@@ -200,39 +164,22 @@ function RankingRow({
  * The only place a song can be dragged from: a small grip pad with six dots at the end of the
  * row. It starts dragging as soon as it's touched, and turns brand blue while you drag.
  */
-function DragHandle({
-  onDrag,
-  trackName,
-  active,
-}: {
-  onDrag: () => void;
-  trackName: string;
-  active: boolean;
-}) {
+function DragHandle({ onDrag, trackName, active }: { onDrag: () => void; trackName: string; active: boolean }) {
   const theme = useTheme();
   const dotColor = active ? theme.background : theme.textSecondary;
   return (
     <Pressable
       onPressIn={onDrag}
-      hitSlop={{
-        top: Spacing.one,
-        bottom: Spacing.one,
-        left: Spacing.one,
-        right: Spacing.one,
-      }}
-      tabIndex={Platform.OS === "web" ? -1 : undefined}
+      hitSlop={{ top: Spacing.one, bottom: Spacing.one, left: Spacing.one, right: Spacing.one }}
+      tabIndex={Platform.OS === 'web' ? -1 : undefined}
       accessibilityRole="adjustable"
       accessibilityLabel={`Drag handle for ${trackName}`}
       accessibilityHint="Touch and drag up or down to change its rank"
       style={[
         styles.handle,
-        {
-          backgroundColor: active ? theme.accent : theme.backgroundElement,
-          borderColor: active ? theme.accent : theme.rule,
-        },
-        Platform.OS === "web" && styles.handleWeb,
-      ]}
-    >
+        { backgroundColor: active ? theme.accent : theme.backgroundElement, borderColor: active ? theme.accent : theme.rule },
+        Platform.OS === 'web' && styles.handleWeb,
+      ]}>
       {[0, 1, 2].map((row) => (
         <View key={row} style={styles.gripRow}>
           <View style={[styles.gripDot, { backgroundColor: dotColor }]} />
@@ -245,7 +192,7 @@ function DragHandle({
 
 function formatPoints(points: number): string {
   if (points < 0) return `−${-points} pt`;
-  return `${points} ${points === 1 ? "pt" : "pts"}`;
+  return `${points} ${points === 1 ? 'pt' : 'pts'}`;
 }
 
 const styles = StyleSheet.create({
@@ -254,9 +201,9 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.three,
-    width: "100%",
+    width: '100%',
     maxWidth: MaxContentWidth,
-    alignSelf: "center",
+    alignSelf: 'center',
   },
   // Rows sit flush like a tracklist, split by hairline rules, so drag positions line up.
   row: {
@@ -268,15 +215,15 @@ const styles = StyleSheet.create({
   },
   lifted: {
     transform: [{ scale: 1.02 }],
-    shadowColor: "#000",
+    shadowColor: '#000',
     shadowOpacity: 0.18,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
   trailing: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.two,
   },
   comment: {
@@ -286,9 +233,9 @@ const styles = StyleSheet.create({
   },
   // Lines up with the song title, past the track number.
   actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: Spacing.two,
     marginLeft: 24 + Spacing.three,
   },
@@ -306,16 +253,16 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: Spacing.two,
     borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
   },
   handleWeb: {
     // A grab cursor tells mouse users this is the bit to drag.
-    cursor: "grab",
+    cursor: 'grab',
   } as object,
   gripRow: {
-    flexDirection: "row",
+    flexDirection: 'row',
     gap: 4,
   },
   gripDot: {
