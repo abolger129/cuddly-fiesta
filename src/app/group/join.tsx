@@ -26,7 +26,7 @@ export default function JoinGroupScreen() {
     <Screen>
       <ThemedText type="small" themeColor="textSecondary">
         Ask whoever started the league for its 6-character invite code, or scan the QR code on
-        their league screen.
+        their league screen. A spectator code lets you watch the league without playing.
       </ThemedText>
       <TextField
         value={code}

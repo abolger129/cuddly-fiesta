@@ -16,6 +16,8 @@ export type LeagueHistory = {
   yourTurn: Set<string>;
   /** You, for the avatar at the top of the league list. */
   me: Profile | null;
+  /** Leagues you're watching as a spectator rather than playing in. */
+  watching: Set<string>;
 };
 
 /** Every league you're in, with the finished rounds' results, for the league list and stats. */
@@ -69,7 +71,10 @@ export async function loadLeagueHistory(): Promise<LeagueHistory> {
     });
   }
   const me = memberRows.find((m) => m.profiles?.id === userId)?.profiles ?? null;
-  return { groups, records, yourTurn, me };
+  // You can see a league you're not playing in only because you're watching it.
+  const playing = new Set(memberRows.filter((m) => m.profiles?.id === userId).map((m) => m.group_id));
+  const watching = new Set(groups.filter((g) => !playing.has(g.id)).map((g) => g.id));
+  return { groups, records, yourTurn, me, watching };
 }
 
 /** The leagues whose open round still needs your song or your ranking. */

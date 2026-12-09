@@ -10,22 +10,34 @@ import { inviteLink } from '@/lib/invite';
 import { shareText } from '@/lib/share';
 import type { Group } from '@/lib/types';
 
-/** Inviting friends: share a link that opens the app ready to join, or show a QR code to scan. */
-export function InviteCard({ group }: { group: Pick<Group, 'name' | 'invite_code'> }) {
+/**
+ * Inviting friends: share a link that opens the app ready to join, or show a QR code to scan.
+ * With a spectator code it invites them to watch instead of play.
+ */
+export function InviteCard({
+  group,
+  spectatorCode,
+}: {
+  group: Pick<Group, 'name' | 'invite_code'>;
+  spectatorCode?: string;
+}) {
   const theme = useTheme();
   const [showQr, setShowQr] = useState(false);
-  const link = inviteLink(group.invite_code);
+  const code = spectatorCode ?? group.invite_code;
+  const link = inviteLink(code);
 
   function share() {
     shareText(
-      `Join my league "${group.name}" on The Gauntlet: ${link}\n\nOr open the app and enter invite code ${group.invite_code}`
+      spectatorCode
+        ? `Watch my league "${group.name}" on The Gauntlet: you'll get each round's playlist and the results. ${link}\n\nOr open the app, tap Join with code and enter ${code}`
+        : `Join my league "${group.name}" on The Gauntlet: ${link}\n\nOr open the app and enter invite code ${code}`
     ).catch(() => {});
   }
 
   return (
     <View style={styles.card}>
       <View style={styles.actions}>
-        <Button title="Share invite" variant="secondary" onPress={share} style={styles.action} />
+        <Button title={spectatorCode ? 'Invite spectators' : 'Share invite'} variant="secondary" onPress={share} style={styles.action} />
         <Button
           title={showQr ? 'Hide QR code' : 'Show QR code'}
           variant="secondary"
@@ -36,11 +48,11 @@ export function InviteCard({ group }: { group: Pick<Group, 'name' | 'invite_code
       {showQr && (
         <View style={[styles.qrWrap, { borderColor: theme.text }]}>
           {/* Always dark on white, so every camera can read it. */}
-          <View style={styles.qr} accessibilityLabel={`QR code to join ${group.name}`}>
+          <View style={styles.qr} accessibilityLabel={`QR code to ${spectatorCode ? 'watch' : 'join'} ${group.name}`}>
             <QRCode value={link} size={200} color={Colors.light.text} backgroundColor="#FFFFFF" />
           </View>
           <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-            Point a phone camera at this to join. Code {group.invite_code}
+            Point a phone camera at this to {spectatorCode ? 'watch' : 'join'}. Code {code}
           </ThemedText>
         </View>
       )}

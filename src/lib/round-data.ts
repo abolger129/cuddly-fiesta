@@ -54,14 +54,41 @@ export type RoundDetails = {
   myPanderingCalls: string[];
   /** Once finished: how many players called each song pandering (never who). */
   pandering: PanderingCalls;
+  /** You're watching this league, not playing in it: the screen is read only. */
+  spectating: boolean;
 };
+
+const NO_PROGRESS: RoundProgress = {
+  member_count: 0,
+  submitted_count: 0,
+  voter_count: 0,
+  ranked_count: 0,
+  has_submitted: false,
+  has_ranked: false,
+};
+
+/** Whether you play in this league (rather than watch it). */
+async function isPlayerIn(groupId: string, userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('group_members')
+    .select('user_id')
+    .eq('group_id', groupId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  return !!data;
+}
 
 export async function loadRoundDetails(roundId: string, userId: string): Promise<RoundDetails> {
   const fetchRound = () =>
     supabase.from('rounds').select('*').eq('id', roundId).single().then(check<Round>).then(withRoundDefaults);
   let round = await fetchRound();
   // Time is up: move the round on now rather than waiting for the scheduled job.
-  if (isPastDeadline(round, new Date()) && (await closeExpiredRounds(round.group_id))) {
+  // Only players can do this; spectators wait for the scheduled job.
+  if (
+    isPastDeadline(round, new Date()) &&
+    (await isPlayerIn(round.group_id, userId)) &&
+    (await closeExpiredRounds(round.group_id))
+  ) {
     round = await fetchRound();
   }
 
@@ -139,16 +166,20 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
       round.status === 'finished' ? loadPanderingCalls([roundId]) : Promise.resolve(new Map<string, number>()),
     ]);
 
+  const members = profilesOf(memberRows);
+  // Spectators can see the round but aren't in the players list.
+  const spectating = !members.some((m) => m.id === userId);
+
   return {
     round,
     group,
-    progress: progressRows[0],
+    progress: progressRows[0] ?? NO_PROGRESS,
     mySubmission,
     songs,
     rankings,
     submissions,
     guesses,
-    members: maskBlocked(profilesOf(memberRows), blockedIds),
+    members: maskBlocked(members, blockedIds),
     comments,
     blockedIds,
     submittedIds: submitters ? new Set(submitters.map((s) => s.user_id)) : null,
@@ -156,6 +187,7 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
     voterStatus: voterStatus ? new Map(voterStatus.map((v) => [v.user_id, v.has_ranked])) : null,
     myPanderingCalls,
     pandering,
+    spectating,
   };
 }
 

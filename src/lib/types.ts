@@ -23,6 +23,8 @@ export type Group = {
   id: string;
   name: string;
   invite_code: string;
+  /** Code friends enter to watch the league as spectators. Missing until the migration runs. */
+  spectator_code?: string;
   created_by: string;
   total_rounds: number;
   /** Max points: each voter's favourite gets N, counting down. null: every ranked song scores. */
