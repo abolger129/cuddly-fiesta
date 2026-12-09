@@ -1,5 +1,5 @@
 /**
- * Drafts of a round you haven't finished: your ranking, comments and guesses
+ * Drafts of a round you haven't finished: your ranking, comments, guesses and pandering calls
  * while voting, and the note on your own song while picking. They're kept on
  * the phone (localStorage, set up by supabase.ts) so leaving the round, or the
  * phone closing the app in the background, doesn't lose them. Nothing here is
@@ -18,6 +18,8 @@ export type VotingDraft = {
   guesses: Record<string, string>;
   /** What you're adding to your own song's note. */
   myAddition: string;
+  /** Song ids you called pandering. Missing in drafts from before pandering calls. */
+  pandering?: string[];
 };
 
 type Stored<T> = { savedAt: number; draft: T };

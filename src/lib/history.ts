@@ -1,4 +1,12 @@
-import { GUESS_BONUS_POINTS, leaderboard, scoreGuesses, scoreRound, type ScoringRules, type Standing } from './scoring.ts';
+import {
+  GUESS_BONUS_POINTS,
+  leaderboard,
+  scoreGuesses,
+  scoreRound,
+  type PanderingCalls,
+  type ScoringRules,
+  type Standing,
+} from './scoring.ts';
 import type { Guess, Profile, Ranking, Round, Submission } from './types';
 
 /**
@@ -15,6 +23,8 @@ export type LeagueRecord = {
   submissions: Submission[];
   rankings: Ranking[];
   guesses: Guess[];
+  /** Pandering calls per song in finished rounds. Missing or empty: none. */
+  pandering?: PanderingCalls;
 };
 
 export function isLeagueOver(rounds: Pick<Round, 'status'>[]): boolean {
@@ -27,7 +37,8 @@ export function standingsFor(league: LeagueRecord): Standing[] {
     league.rankings,
     league.members.map((m) => m.id),
     league.group,
-    league.guesses
+    league.guesses,
+    league.pandering
   );
 }
 
@@ -62,7 +73,7 @@ export type SongScore = { submission: Submission; points: number };
 export function songScores(league: LeagueRecord): SongScore[] {
   const points = new Map<string, number>();
   for (const roundRankings of groupBy(league.rankings, (r) => r.round_id).values()) {
-    for (const [id, p] of scoreRound(roundRankings, league.group, league.submissions)) points.set(id, p);
+    for (const [id, p] of scoreRound(roundRankings, league.group, league.submissions, league.pandering)) points.set(id, p);
   }
   return league.submissions
     .map((submission) => ({ submission, points: points.get(submission.id) ?? 0 }))

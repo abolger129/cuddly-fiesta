@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import {
   DEFAULT_RULES,
   GUESS_BONUS_POINTS,
+  halvePoints,
+  isPandering,
   leaderboard,
   nonVoters,
   pointsForPosition,
@@ -204,4 +206,57 @@ test('imported rounds keep their points even for players who did not vote', () =
 
   assert.equal(nonVoters(rankings, submissions).size, 0);
   assert.equal(scoreRound(rankings, NO_VOTE_NO_POINTS, submissions).get('m1'), 5);
+});
+
+test('a song is pandering when at least half of its voters call it', () => {
+  assert.equal(isPandering(0, 0), false);
+  assert.equal(isPandering(0, 4), false);
+  assert.equal(isPandering(1, 2), true);
+  assert.equal(isPandering(3, 7), false);
+  assert.equal(isPandering(4, 7), true);
+  assert.equal(isPandering(4, 8), true);
+});
+
+test('halving rounds down and leaves negative totals alone', () => {
+  assert.equal(halvePoints(17), 8);
+  assert.equal(halvePoints(1), 0);
+  assert.equal(halvePoints(0), 0);
+  assert.equal(halvePoints(-3), -3);
+});
+
+test('scoreRound halves pandering songs only', () => {
+  // Three voters each rank songA top and songB second: 2 + 2 + 2 = 6 and 1 + 1 + 1 = 3.
+  const rankings = [
+    ...rank('r1', 'anna', ['songA', 'songB']),
+    ...rank('r1', 'bob', ['songA', 'songB']),
+    ...rank('r1', 'cat', ['songA', 'songB']),
+  ];
+  const points = scoreRound(rankings, DEFAULT_RULES, [], new Map([['songA', 2], ['songB', 1]]));
+  assert.equal(points.get('songA'), 3);
+  assert.equal(points.get('songB'), 3);
+});
+
+test('pandering leaves a no-vote song at 0', () => {
+  const rankings = [...rank('r1', 'anna', ['b1', 'c1']), ...rank('r1', 'bob', ['a1', 'c1'])];
+  const submissions = [
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'b1', round_id: 'r1', user_id: 'bob' },
+    { id: 'c1', round_id: 'r1', user_id: 'cat' },
+  ];
+  const rules: ScoringRules = { ...DEFAULT_RULES, no_vote_no_points: true };
+  const points = scoreRound(rankings, rules, submissions, new Map([['c1', 2]]));
+  assert.equal(points.get('c1'), 0);
+});
+
+test('leaderboard applies pandering calls', () => {
+  const submissions = [
+    { id: 'a1', round_id: 'r1', user_id: 'anna' },
+    { id: 'b1', round_id: 'r1', user_id: 'bob' },
+  ];
+  const rankings = [...rank('r1', 'anna', ['b1']), ...rank('r1', 'bob', ['a1'])];
+  const standings = leaderboard(submissions, rankings, ['anna', 'bob'], DEFAULT_RULES, [], new Map([['b1', 1]]));
+  assert.deepEqual(standings, [
+    { userId: 'anna', points: 1 },
+    { userId: 'bob', points: 0 },
+  ]);
 });

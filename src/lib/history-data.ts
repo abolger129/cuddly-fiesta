@@ -1,6 +1,6 @@
 import { maskBlocked } from '@/lib/blocking';
 import { check } from '@/lib/db';
-import { profilesOf } from '@/lib/group-data';
+import { loadPanderingCalls, profilesOf } from '@/lib/group-data';
 import type { LeagueRecord } from '@/lib/history';
 import { loadBlockedIds } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
@@ -41,13 +41,14 @@ export async function loadLeagueHistory(): Promise<LeagueHistory> {
   const yourTurn = await findYourTurns(openRounds, userId);
 
   const finishedRoundIds = groups.flatMap((g) => g.rounds.filter((r) => r.status === 'finished').map((r) => r.id));
-  const [submissions, rankings, guesses] = finishedRoundIds.length
+  const [submissions, rankings, guesses, pandering] = finishedRoundIds.length
     ? await Promise.all([
         supabase.from('submissions').select('*').in('round_id', finishedRoundIds).then(check<Submission[]>),
         supabase.from('rankings').select('*').in('round_id', finishedRoundIds).then(check<Ranking[]>),
         supabase.from('guesses').select('*').in('round_id', finishedRoundIds).then(check<Guess[]>),
+        loadPanderingCalls(finishedRoundIds),
       ])
-    : [[], [], []];
+    : [[], [], [], new Map<string, number>()];
 
   const records = new Map<string, LeagueRecord>();
   for (const group of groups) {
@@ -63,6 +64,8 @@ export async function loadLeagueHistory(): Promise<LeagueHistory> {
       rankings: rankings.filter((r) => roundIds.has(r.round_id)),
       // Guesses only count in leagues with guessing on, as on the league screen.
       guesses: group.guessing_enabled ? guesses.filter((g) => roundIds.has(g.round_id)) : [],
+      // Keyed by song id, so other leagues' songs in here never match.
+      pandering,
     });
   }
   const me = memberRows.find((m) => m.profiles?.id === userId)?.profiles ?? null;

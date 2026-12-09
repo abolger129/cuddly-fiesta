@@ -1,9 +1,9 @@
 import { maskBlocked } from '@/lib/blocking';
 import { check } from '@/lib/db';
 import { isPastDeadline } from '@/lib/deadlines';
-import { closeExpiredRounds, profilesOf, withGroupDefaults, withRoundDefaults } from '@/lib/group-data';
+import { closeExpiredRounds, loadPanderingCalls, profilesOf, withGroupDefaults, withRoundDefaults } from '@/lib/group-data';
 import { loadBlockedIds } from '@/lib/safety';
-import type { VoteSoFar } from '@/lib/scoring';
+import type { PanderingCalls, VoteSoFar } from '@/lib/scoring';
 import type { PickedSong } from '@/lib/similar-picks';
 import { supabase } from '@/lib/supabase';
 import { PROFILE_FIELDS } from '@/lib/types';
@@ -50,6 +50,10 @@ export type RoundDetails = {
    * ranked yet (never how). Null if that can't be loaded.
    */
   voterStatus: Map<string, boolean> | null;
+  /** While voting: the songs you called pandering. */
+  myPanderingCalls: string[];
+  /** Once finished: how many players called each song pandering (never who). */
+  pandering: PanderingCalls;
 };
 
 export async function loadRoundDetails(roundId: string, userId: string): Promise<RoundDetails> {
@@ -61,8 +65,23 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
     round = await fetchRound();
   }
 
-  const [group, progressRows, mySubmission, songs, rankings, submissions, memberRows, guesses, comments, blockedIds, submitters, votesSoFar, voterStatus] =
-    await Promise.all([
+  const [
+    group,
+    progressRows,
+    mySubmission,
+    songs,
+    rankings,
+    submissions,
+    memberRows,
+    guesses,
+    comments,
+    blockedIds,
+    submitters,
+    votesSoFar,
+    voterStatus,
+    myPanderingCalls,
+    pandering,
+  ] = await Promise.all([
       supabase.from('groups').select('*').eq('id', round.group_id).single().then(check<Group>).then(withGroupDefaults),
       supabase.rpc('round_progress', { rid: roundId }).then(check<RoundProgress[]>),
       supabase
@@ -108,6 +127,16 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
             error ? null : (data as { user_id: string; has_ranked: boolean }[])
           )
         : Promise.resolve(null),
+      // Best effort: before the pandering migration runs there are no calls.
+      round.status === 'voting'
+        ? supabase
+            .from('pandering_calls')
+            .select('submission_id')
+            .eq('round_id', roundId)
+            .eq('voter_id', userId)
+            .then(({ data, error }) => (error || !data ? [] : (data as { submission_id: string }[]).map((c) => c.submission_id)))
+        : Promise.resolve([] as string[]),
+      round.status === 'finished' ? loadPanderingCalls([roundId]) : Promise.resolve(new Map<string, number>()),
     ]);
 
   return {
@@ -125,6 +154,8 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
     submittedIds: submitters ? new Set(submitters.map((s) => s.user_id)) : null,
     votesSoFar,
     voterStatus: voterStatus ? new Map(voterStatus.map((v) => [v.user_id, v.has_ranked])) : null,
+    myPanderingCalls,
+    pandering,
   };
 }
 
