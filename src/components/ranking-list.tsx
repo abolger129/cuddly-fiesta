@@ -107,12 +107,11 @@ function RankingRow({ song, position, total, points, comment, onCommentChange, g
 
   return (
     <Pressable
+      // Only the grip handle drags. The rest of the row scrolls the list, opens the song, or
+      // takes a comment, so scrolling or typing never reorders songs by accident.
       onPress={url ? (e) => !isInTextBox(e) && Linking.openURL(url) : undefined}
-      onLongPress={drag}
-      delayLongPress={150}
       // Skipped by Tab on the web, so Tab goes straight from one comment box to the next.
-      tabIndex={Platform.OS === 'web' ? -1 : undefined}
-      accessibilityHint="Press and hold, then drag to change its rank">
+      tabIndex={Platform.OS === 'web' ? -1 : undefined}>
       <ThemedView
         type={isActive ? 'backgroundElement' : 'background'}
         style={[styles.row, { borderBottomColor: isActive ? 'transparent' : theme.rule }, isActive && styles.lifted]}>
@@ -127,15 +126,7 @@ function RankingRow({ song, position, total, points, comment, onCommentChange, g
               <ThemedText type="mono" themeColor={points < 0 ? 'danger' : 'textSecondary'}>
                 {formatPoints(points)}
               </ThemedText>
-              <Pressable
-                onPressIn={drag}
-                hitSlop={Spacing.three}
-                tabIndex={Platform.OS === 'web' ? -1 : undefined}
-                accessibilityLabel="Drag to reorder">
-                <ThemedText themeColor="textSecondary" style={styles.handle}>
-                  ≡
-                </ThemedText>
-              </Pressable>
+              <DragHandle onDrag={drag} trackName={song.track_name} active={isActive} />
             </View>
           }
         />
@@ -172,6 +163,36 @@ function RankingRow({ song, position, total, points, comment, onCommentChange, g
           />
         )}
       </ThemedView>
+    </Pressable>
+  );
+}
+
+/**
+ * The only place a song can be dragged from: a small grip pad with six dots at the end of the
+ * row. It starts dragging as soon as it's touched, and turns brand blue while you drag.
+ */
+function DragHandle({ onDrag, trackName, active }: { onDrag: () => void; trackName: string; active: boolean }) {
+  const theme = useTheme();
+  const dotColor = active ? theme.background : theme.textSecondary;
+  return (
+    <Pressable
+      onPressIn={onDrag}
+      hitSlop={{ top: Spacing.one, bottom: Spacing.one, left: Spacing.one, right: Spacing.one }}
+      tabIndex={Platform.OS === 'web' ? -1 : undefined}
+      accessibilityRole="adjustable"
+      accessibilityLabel={`Drag handle for ${trackName}`}
+      accessibilityHint="Touch and drag up or down to change its rank"
+      style={[
+        styles.handle,
+        { backgroundColor: active ? theme.accent : theme.backgroundElement, borderColor: active ? theme.accent : theme.rule },
+        Platform.OS === 'web' && styles.handleWeb,
+      ]}>
+      {[0, 1, 2].map((row) => (
+        <View key={row} style={styles.gripRow}>
+          <View style={[styles.gripDot, { backgroundColor: dotColor }]} />
+          <View style={[styles.gripDot, { backgroundColor: dotColor }]} />
+        </View>
+      ))}
     </Pressable>
   );
 }
@@ -241,7 +262,25 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   handle: {
-    fontSize: 24,
-    paddingHorizontal: Spacing.one,
+    width: 32,
+    height: 44,
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  handleWeb: {
+    // A grab cursor tells mouse users this is the bit to drag.
+    cursor: 'grab',
+  } as object,
+  gripRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  gripDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
   },
 });

@@ -657,7 +657,7 @@ function Voting({
             {header}
             <PlaylistCard details={details} />
             <ThemedText themeColor="textSecondary">
-              Hold a song and drag it to rank it. Put your favourite at the top. Tap a song to hear it.
+              Drag a song by its dotted handle on the right to rank it. Put your favourite at the top. Tap a song to hear it.
               {group.guessing_enabled
                 ? ` Tap Who picked it? to guess who chose each song: every right guess is worth ${GUESS_BONUS_POINTS} bonus point.`
                 : ''}
