@@ -214,7 +214,13 @@ export default function GroupScreen() {
           const leading = finishedCount > 0 && s.points === standings[0].points && s.points > 0;
           const moved = changes?.get(s.userId) ?? 0;
           return (
-            <View key={s.userId} style={[styles.standing, { borderBottomColor: theme.rule }]}>
+            <Pressable
+              key={s.userId}
+              accessibilityRole="button"
+              accessibilityLabel={`See ${nameOf(members, s.userId)}'s songs`}
+              disabled={data.blockedIds.has(s.userId)}
+              onPress={() => router.push(`/player/${s.userId}`)}
+              style={({ pressed }) => [styles.standing, { borderBottomColor: theme.rule }, pressed && styles.pressed]}>
               <ThemedText type="mono" themeColor="textSecondary" style={styles.place}>
                 {String(i + 1).padStart(2, '0')}
               </ThemedText>
@@ -235,7 +241,7 @@ export default function GroupScreen() {
                 {leading && <ScribbleCircle width={72} height={34} style={styles.circle} />}
                 <ThemedText type={leading ? 'smallBold' : 'mono'}>{s.points} pts</ThemedText>
               </View>
-            </View>
+            </Pressable>
           );
         })}
         {finishedCount === 0 && (
@@ -272,11 +278,18 @@ export default function GroupScreen() {
       <View>
         {members.map((m) => (
           <View key={m.id} style={[styles.standing, { borderBottomColor: theme.rule }]}>
-            <Avatar profile={m} size={28} color={colorOf(m.id)} crown={leaders.has(m.id)} />
-            <ThemedText type="small" style={styles.grow}>
-              {m.display_name || 'Someone'}
-              {m.id === group.created_by ? ' (host)' : ''}
-            </ThemedText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`See ${m.display_name || 'this player'}'s songs`}
+              disabled={data.blockedIds.has(m.id)}
+              onPress={() => router.push(`/player/${m.id}`)}
+              style={({ pressed }) => [styles.player, pressed && styles.pressed]}>
+              <Avatar profile={m} size={28} color={colorOf(m.id)} crown={leaders.has(m.id)} />
+              <ThemedText type="small" style={styles.grow}>
+                {m.display_name || 'Someone'}
+                {m.id === group.created_by ? ' (host)' : ''}
+              </ThemedText>
+            </Pressable>
             {isCreator && m.id !== group.created_by && (
               <Pressable
                 accessibilityRole="button"
@@ -611,6 +624,12 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingVertical: Spacing.two,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  player: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   place: {
     width: 24,
