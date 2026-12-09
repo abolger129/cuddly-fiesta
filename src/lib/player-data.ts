@@ -18,7 +18,8 @@ export async function loadPlayer(playerId: string): Promise<PlayerDetails> {
     supabase.from('profiles').select(PROFILE_FIELDS).eq('id', playerId).maybeSingle().then(check<Profile | null>),
     supabase
       .from('submissions')
-      .select('round_id, rounds!inner (id, group_id, round_number, category, status)')
+      // Named foreign key: pandering_calls also links submissions to rounds, which makes a plain embed ambiguous.
+      .select('round_id, rounds!submissions_round_id_fkey!inner (id, group_id, round_number, category, status)')
       .eq('user_id', playerId)
       .eq('rounds.status', 'finished')
       .then(check<{ round_id: string; rounds: PickRound }[]>),

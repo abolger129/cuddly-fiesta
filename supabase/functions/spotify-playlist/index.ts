@@ -205,7 +205,7 @@ async function leaguePlaylist(groupId: string, userId: string | null) {
 
   const { data: songs } = await admin
     .from('submissions')
-    .select('id, spotify_track_id, play_order, rounds!inner(group_id, round_number, status)')
+    .select('id, spotify_track_id, play_order, rounds!submissions_round_id_fkey!inner(group_id, round_number, status)')
     .eq('rounds.group_id', groupId)
     .eq('rounds.status', 'finished')
     .not('spotify_track_id', 'is', null);
