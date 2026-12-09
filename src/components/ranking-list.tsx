@@ -33,6 +33,12 @@ type RankingListProps = {
     guessFor: (songId: string) => string | undefined;
     onGuessPress: (song: RoundSong) => void;
   };
+  /** When pandering calls are on: which songs you called, and how many calls you have left. */
+  pandering?: {
+    isCalled: (songId: string) => boolean;
+    left: number;
+    onToggle: (songId: string) => void;
+  };
   header?: ReactElement;
   footer?: ReactElement;
 };
@@ -45,6 +51,7 @@ export function RankingList({
   comments,
   onCommentChange,
   guessing,
+  pandering,
   header,
   footer,
 }: RankingListProps) {
@@ -68,6 +75,15 @@ export function RankingList({
           onCommentChange={(comment) => onCommentChange(item.id, comment)}
           guess={guessing ? guessing.guessFor(item.id) : undefined}
           onGuessPress={guessing ? () => guessing.onGuessPress(item) : undefined}
+          pandering={
+            pandering
+              ? {
+                  called: pandering.isCalled(item.id),
+                  canCall: pandering.left > 0,
+                  onToggle: () => pandering.onToggle(item.id),
+                }
+              : undefined
+          }
         />
       )}
       ListHeaderComponent={header}
@@ -94,9 +110,21 @@ type RankingRowProps = {
   guess: string | undefined;
   /** Set when guessing is on. */
   onGuessPress: (() => void) | undefined;
+  /** Set when pandering calls are on. */
+  pandering: { called: boolean; canCall: boolean; onToggle: () => void } | undefined;
 };
 
-function RankingRow({ song, position, total, points, comment, onCommentChange, guess, onGuessPress }: RankingRowProps) {
+function RankingRow({
+  song,
+  position,
+  total,
+  points,
+  comment,
+  onCommentChange,
+  guess,
+  onGuessPress,
+  pandering,
+}: RankingRowProps) {
   const drag = useReorderableDrag();
   const isActive = useIsActive();
   const theme = useTheme();
@@ -124,7 +152,7 @@ function RankingRow({ song, position, total, points, comment, onCommentChange, g
           </View>
         }
       />
-      {(!commenting || onGuessPress) && (
+      {(!commenting || onGuessPress || pandering) && (
         <View style={styles.actions}>
           {!commenting && (
             <Pressable
@@ -141,6 +169,7 @@ function RankingRow({ song, position, total, points, comment, onCommentChange, g
           {onGuessPress && (
             <GuessChip guessed={guess} trackName={song.track_name} onPress={onGuessPress} />
           )}
+          {pandering && <PanderingChip trackName={song.track_name} {...pandering} />}
         </View>
       )}
       {commenting && (
@@ -186,6 +215,43 @@ function DragHandle({ onDrag, trackName, active }: { onDrag: () => void; trackNa
           <View style={[styles.gripDot, { backgroundColor: dotColor }]} />
         </View>
       ))}
+    </Pressable>
+  );
+}
+
+/** Call a song pandering, or take the call back. Faded when you're out of calls. */
+function PanderingChip({
+  trackName,
+  called,
+  canCall,
+  onToggle,
+}: {
+  trackName: string;
+  called: boolean;
+  canCall: boolean;
+  onToggle: () => void;
+}) {
+  const theme = useTheme();
+  const disabled = !called && !canCall;
+  return (
+    <Pressable
+      onPress={onToggle}
+      disabled={disabled}
+      hitSlop={Spacing.two}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: called, disabled }}
+      accessibilityLabel={`Call ${trackName} pandering`}
+      accessibilityHint={disabled ? "You've used all your pandering calls this round" : undefined}
+      style={({ pressed }) => [
+        styles.addComment,
+        { borderColor: theme.danger },
+        called && { backgroundColor: theme.danger },
+        disabled && styles.faded,
+        pressed && styles.pressed,
+      ]}>
+      <ThemedText type="smallBold" themeColor={called ? 'background' : 'danger'}>
+        {called ? '🚩 Pandering' : 'Pandering?'}
+      </ThemedText>
     </Pressable>
   );
 }
@@ -247,6 +313,9 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.6,
+  },
+  faded: {
+    opacity: 0.35,
   },
   handle: {
     width: 32,

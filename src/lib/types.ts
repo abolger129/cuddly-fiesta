@@ -51,6 +51,8 @@ export type Group = {
   winner_picks_category: boolean;
   /** Only one song per artist each round: nobody can pick an artist someone else already picked. */
   one_song_per_artist: boolean;
+  /** Pandering calls each voter gets per round (1 to 5). null: pandering calls are off. */
+  pandering_calls: number | null;
   /** Who may pick the next round's category right now (more than one on a tie). Empty: nobody is picking. */
   category_choosers: string[];
   /** When the winner's pick runs out and the next round opens with the planned category. */

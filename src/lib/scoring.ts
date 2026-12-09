@@ -27,6 +27,12 @@ import type { Group, Guess, Ranking, Submission } from './types';
  * 0 points for that song. Rounds imported from another app keep their points
  * as they were. Mirrors round_song_points in the database.
  *
+ * Pandering calls (groups.pandering_calls, the calls each voter gets per
+ * round, or null when off): a song called pandering by at least half of the
+ * players who ranked it has its points halved, rounded down. Negative totals
+ * stay as they are, so halving never helps. Pass the calls per song id (from
+ * pandering_tallies) to scoreRound and leaderboard. Mirrors round_song_points.
+ *
  * In groups with guessing turned on, each correct guess at who picked a song
  * earns the guesser GUESS_BONUS_POINTS (one point).
  */
@@ -55,6 +61,19 @@ export function pointsForPosition(
   const scoringSlots = downvote ? songsRanked - 1 : songsRanked;
   const top = Math.min(rules.points_cap ?? scoringSlots, scoringSlots);
   return position <= top ? top - position + 1 : 0;
+}
+
+/** Pandering calls per submission id, from voters who locked in their ranking. */
+export type PanderingCalls = Map<string, number>;
+
+/** Whether enough of a song's voters called it pandering to halve its points. */
+export function isPandering(calls: number, voters: number): boolean {
+  return calls > 0 && calls * 2 >= voters;
+}
+
+/** A pandering song's points: halved and rounded down. Negative totals are left alone. */
+export function halvePoints(points: number): number {
+  return points > 0 ? Math.floor(points / 2) : points;
 }
 
 /** A short description of the rules, for showing to players. */
@@ -113,18 +132,25 @@ export function nonVoters(
 /**
  * Points per submission id for one round. When the league plays "no vote, no
  * points", pass the round's submissions so songs picked by players who didn't
- * vote get 0.
+ * vote get 0. Pass the round's pandering calls to halve pandering songs.
  */
 export function scoreRound(
   rankings: Ranking[],
   rules: ScoringRules = DEFAULT_RULES,
-  submissions: Pick<Submission, 'id' | 'round_id' | 'user_id'>[] = []
+  submissions: Pick<Submission, 'id' | 'round_id' | 'user_id'>[] = [],
+  pandering: PanderingCalls = new Map()
 ): Map<string, number> {
   const skipped = rules.no_vote_no_points ? nonVoters(rankings, submissions) : new Set<string>();
   const skippedSongs = new Set(submissions.filter((s) => skipped.has(s.user_id)).map((s) => s.id));
   const points = new Map<string, number>();
   for (const [submissionId, votes] of votesBySong(rankings, rules)) {
-    points.set(submissionId, skippedSongs.has(submissionId) ? 0 : votes.reduce((sum, v) => sum + v.points, 0));
+    if (skippedSongs.has(submissionId)) {
+      points.set(submissionId, 0);
+      continue;
+    }
+    const total = votes.reduce((sum, v) => sum + v.points, 0);
+    const halved = isPandering(pandering.get(submissionId) ?? 0, votes.length);
+    points.set(submissionId, halved ? halvePoints(total) : total);
   }
   return points;
 }
@@ -163,14 +189,15 @@ export type Standing = {
 
 /**
  * Total points per player across rounds, highest first. Pass guesses only for
- * groups with guessing turned on.
+ * groups with guessing turned on, and the pandering calls of the rounds.
  */
 export function leaderboard(
   submissions: Pick<Submission, 'id' | 'round_id' | 'user_id'>[],
   rankings: Ranking[],
   memberIds: string[],
   rules: ScoringRules = DEFAULT_RULES,
-  guesses: Guess[] = []
+  guesses: Guess[] = [],
+  pandering: PanderingCalls = new Map()
 ): Standing[] {
   const submissionOwner = new Map(submissions.map((s) => [s.id, s.user_id]));
   const totals = new Map<string, number>(memberIds.map((id) => [id, 0]));
@@ -180,7 +207,7 @@ export function leaderboard(
     rankingsByRound.set(r.round_id, [...(rankingsByRound.get(r.round_id) ?? []), r]);
   }
   for (const roundRankings of rankingsByRound.values()) {
-    for (const [submissionId, points] of scoreRound(roundRankings, rules, submissions)) {
+    for (const [submissionId, points] of scoreRound(roundRankings, rules, submissions, pandering)) {
       const owner = submissionOwner.get(submissionId);
       if (owner) totals.set(owner, (totals.get(owner) ?? 0) + points);
     }

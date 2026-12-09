@@ -41,6 +41,7 @@ import { artistTakenMessage, describeSimilarPicks, EXACT_SONG_TAKEN, isExactSong
 import {
   describeRules,
   GUESS_BONUS_POINTS,
+  isPandering,
   nonVoters,
   pointsForPosition,
   scoreGuesses,
@@ -548,6 +549,13 @@ function Voting({
     ...Object.fromEntries(details.comments.map((c) => [c.submission_id, c.body])),
     ...keepKnown(draft?.comments, new Set(initialOrder(details).map((s) => s.id))),
   }));
+  // Pandering calls (when the league plays them): saved ones, or your draft's.
+  const panderingLimit = group.pandering_calls;
+  const [pandering, setPandering] = useState<Set<string>>(() => {
+    const songIds = new Set(initialOrder(details).map((s) => s.id));
+    const saved = draft?.pandering ?? details.myPanderingCalls;
+    return new Set(saved.filter((id) => songIds.has(id)).slice(0, panderingLimit ?? 0));
+  });
   const [busy, setBusy] = useState(false);
   const mySong = details.songs.find((s) => s.is_mine);
   // What you said about your own song when you picked it. Anything you write
@@ -570,8 +578,18 @@ function Voting({
       comments,
       guesses: Object.fromEntries(guesses),
       myAddition,
+      pandering: [...pandering],
     });
-  }, [userId, round.id, order, comments, guesses, myAddition]);
+  }, [userId, round.id, order, comments, guesses, myAddition, pandering]);
+
+  function togglePandering(songId: string) {
+    setPandering((current) => {
+      const next = new Set(current);
+      if (next.has(songId)) next.delete(songId);
+      else if (panderingLimit != null && next.size < panderingLimit) next.add(songId);
+      return next;
+    });
+  }
 
   function setGuess(submissionId: string, guessedUserId: string | undefined) {
     setGuesses((current) => {
@@ -605,6 +623,16 @@ function Voting({
         guessed_user_ids: [...guesses.values()],
       });
       if (alertOnError('Could not save your guesses', error)) {
+        setBusy(false);
+        return;
+      }
+    }
+    if (panderingLimit != null) {
+      const { error } = await supabase.rpc('save_pandering_calls', {
+        rid: round.id,
+        submission_ids: [...pandering],
+      });
+      if (alertOnError('Could not save your pandering calls', error)) {
         setBusy(false);
         return;
       }
@@ -652,6 +680,15 @@ function Voting({
               }
             : undefined
         }
+        pandering={
+          panderingLimit != null
+            ? {
+                isCalled: (songId) => pandering.has(songId),
+                left: panderingLimit - pandering.size,
+                onToggle: togglePandering,
+              }
+            : undefined
+        }
         header={
           <View style={styles.votingHeader}>
             {header}
@@ -668,6 +705,11 @@ function Voting({
               your comments{group.guessing_enabled ? ' and guesses' : ''} until the round ends. Your
               progress is kept on this phone until you lock it in.
             </ThemedText>
+            {panderingLimit != null && (
+              <ThemedText type="small" themeColor="textSecondary">
+                {describePandering(panderingLimit)} Nobody sees who called what.
+              </ThemedText>
+            )}
           </View>
         }
         footer={
@@ -716,6 +758,11 @@ function Voting({
                 )}
               </Card>
             )}
+            {panderingLimit != null && (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                {panderingLeftNote(panderingLimit - pandering.size, panderingLimit)}
+              </ThemedText>
+            )}
             <Button
               title={group.guessing_enabled ? 'Lock in my ranking and guesses' : 'Lock in my ranking'}
               onPress={save}
@@ -739,6 +786,19 @@ function Voting({
       )}
     </ThemedView>
   );
+}
+
+/** What a pandering call does, for the voting screen. */
+function describePandering(limit: number): string {
+  return `Think someone picked a song just to please the crowd? Tap Pandering? on it. You get ${limit} ${
+    limit === 1 ? 'call' : 'calls'
+  } this round. If at least half the voters call a song pandering, its points are halved when the round ends.`;
+}
+
+function panderingLeftNote(left: number, limit: number): string {
+  if (left === limit) return `Pandering calls: all ${limit} left.`;
+  if (left === 0) return 'Pandering calls: none left. Tap a called song to take its call back.';
+  return `Pandering calls: ${left} of ${limit} left.`;
 }
 
 /** A reminder in the lock-in question when some songs still have no guess. */
@@ -854,6 +914,11 @@ function VotedOrSittingOut({ details, isCreator, onChanged }: StageProps) {
           </View>
         ))}
       </View>
+      {group.pandering_calls != null && (
+        <ThemedText type="small" themeColor="textSecondary">
+          Pandering calls are counted when the round ends, so a song&apos;s points may still be halved.
+        </ThemedText>
+      )}
       {group.guessing_enabled && (
         <ThemedText type="small" themeColor="textSecondary">
           Guess bonuses (+{GUESS_BONUS_POINTS} per right guess) are added when the round ends.
@@ -866,8 +931,9 @@ function VotedOrSittingOut({ details, isCreator, onChanged }: StageProps) {
 
 function Results({ details, userId, isCreator, onChanged }: StageProps & { userId: string }) {
   const { group, round, submissions, rankings, guesses, members, comments } = details;
-  const points = scoreRound(rankings, group, submissions);
+  const points = scoreRound(rankings, group, submissions, details.pandering);
   const votes = votesBySong(rankings, group);
+  const unhalved = scoreRound(rankings, group, submissions);
   const didNotVote = group.no_vote_no_points ? nonVoters(rankings, submissions) : new Set<string>();
   const results = [...submissions].sort((a, b) => (points.get(b.id) ?? 0) - (points.get(a.id) ?? 0));
   const winner = results[0];
@@ -955,6 +1021,12 @@ function Results({ details, userId, isCreator, onChanged }: StageProps & { userI
               />
               <View style={styles.creditNotes}>
                 {guessing && <GuessReveal submissionId={s.id} guesses={guesses} details={details} userId={userId} />}
+                <PanderingNote
+                  calls={details.pandering.get(s.id) ?? 0}
+                  voters={votes.get(s.id)?.length ?? 0}
+                  before={unhalved.get(s.id) ?? 0}
+                  after={points.get(s.id) ?? 0}
+                />
                 {didNotVote.has(s.user_id) && (
                   <ThemedText type="small" themeColor="textSecondary">
                     No points: {nameOf(members, s.user_id)} didn{'\''}t vote this round.
@@ -1007,6 +1079,24 @@ function Results({ details, userId, isCreator, onChanged }: StageProps & { userI
         </>
       )}
     </>
+  );
+}
+
+/** Under a revealed song: how many voters called it pandering, and what that did to its points. */
+function PanderingNote({ calls, voters, before, after }: { calls: number; voters: number; before: number; after: number }) {
+  if (calls === 0) return null;
+  const by = `Called pandering by ${calls} of ${voters}`;
+  if (!isPandering(calls, voters)) {
+    return (
+      <ThemedText type="small" themeColor="textSecondary">
+        {by}. Not enough to halve it.
+      </ThemedText>
+    );
+  }
+  return (
+    <ThemedText type="small" themeColor="danger">
+      🚩 {by}: {before > 0 ? `points halved, ${before} → ${after}` : 'no points to halve'}.
+    </ThemedText>
   );
 }
 
@@ -1170,6 +1260,9 @@ function SongVotes({
 }
 
 const styles = StyleSheet.create({
+  centered: {
+    textAlign: 'center',
+  },
   fill: {
     flex: 1,
   },

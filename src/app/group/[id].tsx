@@ -14,6 +14,7 @@ import { LeagueAwards } from '@/components/league-awards';
 import { LeaguePlaylistCard } from '@/components/league-playlist-card';
 import { NextCategoryPick } from '@/components/next-category-pick';
 import { nudgeLimitOf, NudgeLimitPicker, nudgeTiersOf } from '@/components/nudge-limit-picker';
+import { PanderingPicker } from '@/components/pandering-picker';
 import { Screen } from '@/components/screen';
 import { ScoringRulesPicker } from '@/components/scoring-rules-picker';
 import { SectionLabel } from '@/components/section-label';
@@ -58,9 +59,9 @@ export default function GroupScreen() {
     );
   }
 
-  const { group, members, rounds, submissions, rankings, guesses } = data;
+  const { group, members, rounds, submissions, rankings, guesses, pandering } = data;
   const isCreator = group.created_by === session?.user.id;
-  const standings = leaderboard(submissions, rankings, members.map((m) => m.id), group, guesses);
+  const standings = leaderboard(submissions, rankings, members.map((m) => m.id), group, guesses, pandering);
   const finishedCount = rounds.filter((r) => r.status === 'finished').length;
   const nextRound = rounds.find((r) => r.status === 'upcoming');
   const roundInProgress = rounds.some((r) => r.status === 'submitting' || r.status === 'voting');
@@ -383,6 +384,8 @@ export default function GroupScreen() {
             </ThemedText>
           </Card>
 
+          <PanderingPicker group={group} onChanged={reload} />
+
           <Card>
             <ThemedText type="label" themeColor="textSecondary">
               Scoring
@@ -439,6 +442,11 @@ export default function GroupScreen() {
             {group.one_song_per_artist && (
               <ThemedText type="small">
                 One song per artist each round: nobody can pick an artist someone else already picked.
+              </ThemedText>
+            )}
+            {group.pandering_calls != null && (
+              <ThemedText type="small">
+                {`Pandering calls: ${group.pandering_calls} per player each round. A song called pandering by at least half the voters gets half its points.`}
               </ThemedText>
             )}
             <BannedArtistsNote leagueBans={group.banned_artists} />

@@ -3,6 +3,7 @@ import { check } from '@/lib/db';
 import { isCategoryPickOver, isPastDeadline } from '@/lib/deadlines';
 import { logError } from '@/lib/error-log';
 import { loadBlockedIds } from '@/lib/safety';
+import type { PanderingCalls } from '@/lib/scoring';
 import { supabase } from '@/lib/supabase';
 import { PROFILE_FIELDS } from '@/lib/types';
 import type { CategorySuggestion, Group, Guess, Profile, Ranking, Round, Submission } from '@/lib/types';
@@ -15,6 +16,8 @@ export type GroupDetails = {
   submissions: Submission[];
   rankings: Ranking[];
   guesses: Guess[];
+  /** Pandering calls per song in finished rounds. */
+  pandering: PanderingCalls;
   suggestions: CategorySuggestion[];
   /** Players you blocked. Their names and avatars are already hidden in members. */
   blockedIds: Set<string>;
@@ -61,15 +64,16 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
   }
 
   const finishedRoundIds = rounds.filter((r) => r.status === 'finished').map((r) => r.id);
-  const [submissions, rankings, guesses] = finishedRoundIds.length
+  const [submissions, rankings, guesses, pandering] = finishedRoundIds.length
     ? await Promise.all([
         supabase.from('submissions').select('*').in('round_id', finishedRoundIds).then(check<Submission[]>),
         supabase.from('rankings').select('*').in('round_id', finishedRoundIds).then(check<Ranking[]>),
         group.guessing_enabled
           ? supabase.from('guesses').select('*').in('round_id', finishedRoundIds).then(check<Guess[]>)
           : Promise.resolve([]),
+        loadPanderingCalls(finishedRoundIds),
       ])
-    : [[], [], []];
+    : [[], [], [], new Map<string, number>()];
 
   return {
     group,
@@ -78,6 +82,7 @@ export async function loadGroupDetails(groupId: string): Promise<GroupDetails> {
     submissions,
     rankings,
     guesses,
+    pandering,
     suggestions: withoutBlocked(suggestions, blockedIds),
     blockedIds,
   };
@@ -93,6 +98,7 @@ export function withGroupDefaults(group: Group): Group {
     banned_artists: group.banned_artists ?? [],
     winner_picks_category: group.winner_picks_category ?? false,
     one_song_per_artist: group.one_song_per_artist ?? false,
+    pandering_calls: group.pandering_calls ?? null,
     category_choosers: group.category_choosers ?? [],
     category_choose_by: group.category_choose_by ?? null,
   };
@@ -124,4 +130,16 @@ export function profilesOf<T extends { profiles: Profile | null }>(rows: T[]): P
 
 export function nameOf(members: Profile[], userId: string): string {
   return members.find((m) => m.id === userId)?.display_name || 'Someone';
+}
+
+/**
+ * How many players called each song pandering, for finished rounds. Never who.
+ * Best effort: before the pandering migration runs this is empty, so scores
+ * show without halving rather than the screen failing.
+ */
+export async function loadPanderingCalls(roundIds: string[]): Promise<PanderingCalls> {
+  if (roundIds.length === 0) return new Map();
+  const { data, error } = await supabase.rpc('pandering_tallies', { rids: roundIds });
+  if (error || !Array.isArray(data)) return new Map();
+  return new Map((data as { submission_id: string; calls: number }[]).map((t) => [t.submission_id, t.calls]));
 }
