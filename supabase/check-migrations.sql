@@ -40,11 +40,12 @@ checks(migration, ok) as (values
   ('20261201020000_nudge_faster_when_few_left', exists (select 1 from col where tbl = 'groups' and c = 'nudge_tiers') and exists (select 1 from fn where name = 'round_nudge_status')),
   ('20261201030000_one_song_per_artist',     exists (select 1 from col where tbl = 'groups' and c = 'one_song_per_artist') and exists (select 1 from fn where name = 'artist_taken')),
   ('20261201040000_nudge_log',                 exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'nudge_log') and exists (select 1 from fn where name = 'nudge_round' and body like '%nudge_log%')),
-  ('20261202000000_anonymous_nudges',          exists (select 1 from fn where name = 'nudge_round' and body like '%Someone nudged you%')),
+  ('20261202000000_anonymous_nudges',          exists (select 1 from fn where name = 'nudge_round' and body like '%nudged you%')),  -- later undone by named_nudges
   ('20261204000000_no_vote_no_points',        exists (select 1 from col where tbl = 'groups' and c = 'no_vote_no_points') and exists (select 1 from fn where name = 'round_song_points' and body like '%No vote, no points%')),
   ('20261209000000_pandering_calls',          exists (select 1 from col where tbl = 'groups' and c = 'pandering_calls') and exists (select 1 from fn where name = 'pandering_tallies')
                                               and exists (select 1 from fn where name = 'round_song_points' and body like '%pandering_calls%')),
   ('20261209010000_spectators',               exists (select 1 from tb where name = 'group_spectators') and exists (select 1 from col where tbl = 'groups' and c = 'spectator_code')
-                                              and exists (select 1 from fn where name = 'join_group' and body like '%spectator_code%'))
+                                              and exists (select 1 from fn where name = 'join_group' and body like '%spectator_code%')),
+  ('20261210000000_named_nudges',              exists (select 1 from fn where name = 'nudge_round' and body like '%nudged you%' and body not like '%Someone nudged you%'))
 )
 select migration, case when ok then 'ok' else 'MISSING' end as status from checks order by migration;
