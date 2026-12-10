@@ -52,8 +52,10 @@ export type RoundDetails = {
   voterStatus: Map<string, boolean> | null;
   /** While voting: the songs you called pandering. */
   myPanderingCalls: string[];
-  /** Once finished: how many players called each song pandering (never who). */
+  /** Once finished: how many players called each song pandering. */
   pandering: PanderingCalls;
+  /** Once finished: who called each song pandering, by song id. Empty before that migration runs. */
+  panderingCallers: Map<string, string[]>;
   /** You're watching this league, not playing in it: the screen is read only. */
   spectating: boolean;
 };
@@ -108,6 +110,7 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
     voterStatus,
     myPanderingCalls,
     pandering,
+    panderingCallers,
   ] = await Promise.all([
       supabase.from('groups').select('*').eq('id', round.group_id).single().then(check<Group>).then(withGroupDefaults),
       supabase.rpc('round_progress', { rid: roundId }).then(check<RoundProgress[]>),
@@ -164,6 +167,7 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
             .then(({ data, error }) => (error || !data ? [] : (data as { submission_id: string }[]).map((c) => c.submission_id)))
         : Promise.resolve([] as string[]),
       round.status === 'finished' ? loadPanderingCalls([roundId]) : Promise.resolve(new Map<string, number>()),
+      round.status === 'finished' ? loadPanderingCallers(roundId) : Promise.resolve(new Map<string, string[]>()),
     ]);
 
   const members = profilesOf(memberRows);
@@ -187,6 +191,7 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
     voterStatus: voterStatus ? new Map(voterStatus.map((v) => [v.user_id, v.has_ranked])) : null,
     myPanderingCalls,
     pandering,
+    panderingCallers,
     spectating,
   };
 }
@@ -209,4 +214,18 @@ export async function findSimilarPicks(roundId: string, song: PickedSong): Promi
   });
   if (error || !Array.isArray(data)) return null;
   return (data[0] as SimilarPicks | undefined) ?? null;
+}
+
+/**
+ * Who called each song pandering in a finished round. Best effort: before the
+ * migration that reveals callers runs, this is empty and results show counts only.
+ */
+async function loadPanderingCallers(roundId: string): Promise<Map<string, string[]>> {
+  const { data, error } = await supabase.rpc('pandering_callers', { rid: roundId });
+  const callers = new Map<string, string[]>();
+  if (error || !Array.isArray(data)) return callers;
+  for (const c of data as { submission_id: string; voter_id: string }[]) {
+    callers.set(c.submission_id, [...(callers.get(c.submission_id) ?? []), c.voter_id]);
+  }
+  return callers;
 }

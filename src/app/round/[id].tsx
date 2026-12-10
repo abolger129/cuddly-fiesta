@@ -726,7 +726,7 @@ function Voting({
             </ThemedText>
             {panderingLimit != null && (
               <ThemedText type="small" themeColor="textSecondary">
-                {describePandering(panderingLimit)} Nobody sees who called what.
+                {describePandering(panderingLimit)} Who called what is revealed when the round ends.
               </ThemedText>
             )}
           </View>
@@ -1102,6 +1102,7 @@ function Results({ details, userId, isCreator, onChanged }: StageProps & { userI
                 {guessing && <GuessReveal submissionId={s.id} guesses={guesses} details={details} userId={userId} />}
                 <PanderingNote
                   calls={details.pandering.get(s.id) ?? 0}
+                  callers={(details.panderingCallers.get(s.id) ?? []).map((id) => nameOf(members, id))}
                   voters={votes.get(s.id)?.length ?? 0}
                   before={unhalved.get(s.id) ?? 0}
                   after={points.get(s.id) ?? 0}
@@ -1161,10 +1162,25 @@ function Results({ details, userId, isCreator, onChanged }: StageProps & { userI
   );
 }
 
-/** Under a revealed song: how many voters called it pandering, and what that did to its points. */
-function PanderingNote({ calls, voters, before, after }: { calls: number; voters: number; before: number; after: number }) {
+/** Under a revealed song: who called it pandering, and what that did to its points. */
+function PanderingNote({
+  calls,
+  callers,
+  voters,
+  before,
+  after,
+}: {
+  calls: number;
+  /** Callers' names. Empty before the migration that reveals them runs: then only the count shows. */
+  callers: string[];
+  voters: number;
+  before: number;
+  after: number;
+}) {
   if (calls === 0) return null;
-  const by = `Called pandering by ${calls} of ${voters}`;
+  const by = callers.length
+    ? `Called pandering by ${listNames(callers)} (${calls} of ${voters})`
+    : `Called pandering by ${calls} of ${voters}`;
   if (!isPandering(calls, voters)) {
     return (
       <ThemedText type="small" themeColor="textSecondary">
@@ -1177,6 +1193,12 @@ function PanderingNote({ calls, voters, before, after }: { calls: number; voters
       🚩 {by}: {before > 0 ? `points halved, ${before} → ${after}` : 'no points to halve'}.
     </ThemedText>
   );
+}
+
+/** "Mel", "Mel and Kyle", "Mel, Kyle and Sarah". */
+function listNames(names: string[]): string {
+  const sorted = [...names].sort((a, b) => a.localeCompare(b));
+  return sorted.length <= 1 ? (sorted[0] ?? '') : `${sorted.slice(0, -1).join(', ')} and ${sorted.at(-1)}`;
 }
 
 /** Under a revealed song: your guess, and who guessed it right. */

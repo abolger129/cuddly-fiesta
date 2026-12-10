@@ -62,7 +62,7 @@ export function PanderingPicker({ group, onChanged }: { group: Group; onChanged:
       )}
       <ThemedText type="small" themeColor="textSecondary">
         {value != null
-          ? `While ranking, each player can call up to ${value} ${value === 1 ? 'song' : 'songs'} per round pandering. If at least half the voters call a song pandering, its points are halved. Nobody sees who called what.`
+          ? `While ranking, each player can call up to ${value} ${value === 1 ? 'song' : 'songs'} per round pandering. If at least half the voters call a song pandering, its points are halved. Who called what is revealed when the round ends.`
           : 'Turn on to let players call songs picked just to please the crowd. If at least half the voters call a song pandering, it loses half its points.'}
       </ThemedText>
     </Card>

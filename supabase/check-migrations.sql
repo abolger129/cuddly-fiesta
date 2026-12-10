@@ -47,6 +47,7 @@ checks(migration, ok) as (values
   ('20261209010000_spectators',               exists (select 1 from tb where name = 'group_spectators') and exists (select 1 from col where tbl = 'groups' and c = 'spectator_code')
                                               and exists (select 1 from fn where name = 'join_group' and body like '%spectator_code%')),
   ('20261210000000_named_nudges',              exists (select 1 from fn where name = 'nudge_round' and body like '%nudged you%' and body not like '%Someone nudged you%')),
-  ('20261210010000_only_finished_players_nudge', exists (select 1 from fn where name = 'nudge_round' and body like '%then you can nudge the others%'))
+  ('20261210010000_only_finished_players_nudge', exists (select 1 from fn where name = 'nudge_round' and body like '%then you can nudge the others%')),
+  ('20261210020000_reveal_pandering_callers',  exists (select 1 from fn where name = 'pandering_callers'))
 )
 select migration, case when ok then 'ok' else 'MISSING' end as status from checks order by migration;
