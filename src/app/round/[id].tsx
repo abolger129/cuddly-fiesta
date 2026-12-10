@@ -327,7 +327,11 @@ function Submitting({ details, isCreator, onChanged }: StageProps) {
       {isCreator && <RoundBans details={details} onChanged={onChanged} />}
 
       {progress.member_count - progress.submitted_count - (progress.has_submitted ? 0 : 1) > 0 && (
-        <NudgeButton round={round} onChanged={onChanged} />
+        <NudgeButton
+          round={round}
+          onChanged={onChanged}
+          lockedReason={progress.has_submitted ? null : 'Pick your song first, then you can nudge the others.'}
+        />
       )}
 
       {isCreator && progress.submitted_count >= 2 && progress.submitted_count < progress.member_count && (
@@ -861,7 +865,19 @@ function VotingProgress({ details, isCreator, onChanged }: StageProps) {
       <ThemedText type="small" themeColor="textSecondary">
         {progress.ranked_count} of {voters} players have ranked. Only players who picked a song this round can vote.
       </ThemedText>
-      {othersToRank > 0 && <NudgeButton round={round} onChanged={onChanged} />}
+      {othersToRank > 0 && (
+        <NudgeButton
+          round={round}
+          onChanged={onChanged}
+          lockedReason={
+            progress.has_ranked
+              ? null
+              : progress.has_submitted
+                ? 'Lock in your ranking first, then you can nudge the others.'
+                : "You didn't pick a song this round, so you can't nudge."
+          }
+        />
+      )}
       {isCreator && stillToRank > 0 && (
         <Button title="End voting now" variant="secondary" onPress={endVoting} loading={ending} />
       )}
