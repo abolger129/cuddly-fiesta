@@ -2,8 +2,10 @@
  * Drafts of a round you haven't finished: your ranking, comments, guesses and pandering calls
  * while voting, and the note on your own song while picking. They're kept on
  * the phone (localStorage, set up by supabase.ts) so leaving the round, or the
- * phone closing the app in the background, doesn't lose them. Nothing here is
- * sent anywhere; the server only gets what you save or lock in.
+ * phone closing the app in the background, doesn't lose them. Voting drafts
+ * are also saved to your account (vote-draft-sync.ts), so a reinstall or
+ * another phone picks up where you left off; pickNewerDraft chooses between
+ * the two copies.
  */
 
 const PREFIX = 'gauntlet.draft.';
@@ -22,7 +24,15 @@ export type VotingDraft = {
   pandering?: string[];
 };
 
-type Stored<T> = { savedAt: number; draft: T };
+type Stored<T> = {
+  savedAt: number;
+  draft: T;
+  /** For voting drafts: the server's saved_at of the last copy this phone sent to your account. */
+  syncedAt?: number;
+};
+
+/** A voting draft with when it was saved (ms since 1970). */
+export type DraftCopy = { draft: VotingDraft; savedAt: number; syncedAt?: number };
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'> & {
   readonly length: number;
@@ -41,7 +51,7 @@ function key(kind: 'voting' | 'pick-note', userId: string, roundId: string) {
   return `${PREFIX}${kind}.${userId}.${roundId}`;
 }
 
-function read<T>(k: string, store = storage()): T | null {
+function readStored<T>(k: string, store = storage()): Stored<T> | null {
   try {
     const raw = store?.getItem(k);
     if (!raw) return null;
@@ -50,15 +60,19 @@ function read<T>(k: string, store = storage()): T | null {
       store?.removeItem(k);
       return null;
     }
-    return stored.draft;
+    return stored;
   } catch {
     return null;
   }
 }
 
-function write<T>(k: string, draft: T, store = storage()) {
+function read<T>(k: string, store = storage()): T | null {
+  return readStored<T>(k, store)?.draft ?? null;
+}
+
+function write<T>(k: string, draft: T, store = storage(), syncedAt?: number) {
   try {
-    store?.setItem(k, JSON.stringify({ savedAt: Date.now(), draft } satisfies Stored<T>));
+    store?.setItem(k, JSON.stringify({ savedAt: Date.now(), draft, syncedAt } satisfies Stored<T>));
   } catch {
     // A full or missing store just means no draft; the round still works.
   }
@@ -91,8 +105,54 @@ export function loadVotingDraft(userId: string, roundId: string, store = storage
   return read<VotingDraft>(key('voting', userId, roundId), store);
 }
 
-export function saveVotingDraft(userId: string, roundId: string, draft: VotingDraft, store = storage()) {
-  write(key('voting', userId, roundId), draft, store);
+/** The draft on this phone, with when it was saved. */
+export function loadVotingDraftCopy(userId: string, roundId: string, store = storage()): DraftCopy | null {
+  const stored = readStored<VotingDraft>(key('voting', userId, roundId), store);
+  if (!stored || !isVotingDraft(stored.draft)) return null;
+  return { draft: stored.draft, savedAt: stored.savedAt, syncedAt: stored.syncedAt };
+}
+
+/**
+ * Keep a draft on the phone. syncedAt is the server's saved_at of the last
+ * copy this phone sent to your account (left out if it never has).
+ */
+export function saveVotingDraft(
+  userId: string,
+  roundId: string,
+  draft: VotingDraft,
+  store = storage(),
+  syncedAt?: number
+) {
+  write(key('voting', userId, roundId), draft, store, syncedAt);
+}
+
+/** A draft from storage or the server that has the fields the voting screen needs. */
+export function isVotingDraft(value: unknown): value is VotingDraft {
+  if (!value || typeof value !== 'object') return false;
+  const d = value as Partial<VotingDraft>;
+  return (
+    Array.isArray(d.order) &&
+    d.order.every((id) => typeof id === 'string') &&
+    !!d.comments &&
+    typeof d.comments === 'object' &&
+    !!d.guesses &&
+    typeof d.guesses === 'object' &&
+    typeof (d.myAddition ?? '') === 'string' &&
+    (d.pandering === undefined || Array.isArray(d.pandering))
+  );
+}
+
+/**
+ * Choose between the draft on this phone and the one saved to your account.
+ * If your account still has the copy this phone last sent, the phone's is the
+ * same or newer (edits not sent yet), so it wins. Otherwise your account was
+ * saved from somewhere else since, and the later of the two wins.
+ */
+export function pickNewerDraft(local: DraftCopy | null, server: DraftCopy | null): DraftCopy | null {
+  if (!server) return local;
+  if (!local) return server;
+  if (local.syncedAt != null && server.savedAt <= local.syncedAt) return local;
+  return server.savedAt > local.savedAt ? server : local;
 }
 
 export function clearVotingDraft(userId: string, roundId: string, store = storage()) {

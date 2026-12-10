@@ -7,6 +7,8 @@ import type { PanderingCalls, VoteSoFar } from '@/lib/scoring';
 import type { PickedSong } from '@/lib/similar-picks';
 import { supabase } from '@/lib/supabase';
 import { PROFILE_FIELDS } from '@/lib/types';
+import type { DraftCopy } from '@/lib/vote-draft';
+import { loadServerVotingDraft } from '@/lib/vote-draft-sync';
 import type {
   Group,
   Guess,
@@ -58,6 +60,8 @@ export type RoundDetails = {
   panderingCallers: Map<string, string[]>;
   /** You're watching this league, not playing in it: the screen is read only. */
   spectating: boolean;
+  /** While voting, before you lock in: your draft saved to your account, if any. */
+  serverDraft: DraftCopy | null;
 };
 
 const NO_PROGRESS: RoundProgress = {
@@ -111,6 +115,7 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
     myPanderingCalls,
     pandering,
     panderingCallers,
+    serverDraft,
   ] = await Promise.all([
       supabase.from('groups').select('*').eq('id', round.group_id).single().then(check<Group>).then(withGroupDefaults),
       supabase.rpc('round_progress', { rid: roundId }).then(check<RoundProgress[]>),
@@ -168,6 +173,7 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
         : Promise.resolve([] as string[]),
       round.status === 'finished' ? loadPanderingCalls([roundId]) : Promise.resolve(new Map<string, number>()),
       round.status === 'finished' ? loadPanderingCallers(roundId) : Promise.resolve(new Map<string, string[]>()),
+      round.status === 'voting' ? loadServerVotingDraft(roundId, userId) : Promise.resolve(null),
     ]);
 
   const members = profilesOf(memberRows);
@@ -193,6 +199,7 @@ export async function loadRoundDetails(roundId: string, userId: string): Promise
     pandering,
     panderingCallers,
     spectating,
+    serverDraft,
   };
 }
 
