@@ -3,9 +3,12 @@ import { test } from 'node:test';
 
 import {
   clearVotingDraft,
+  isVotingDraft,
   keepKnown,
   loadPickNoteDraft,
   loadVotingDraft,
+  loadVotingDraftCopy,
+  pickNewerDraft,
   pruneDrafts,
   restoreOrder,
   savePickNoteDraft,
@@ -77,4 +80,33 @@ test('restoring the order drops songs that left and adds new ones at the bottom'
 test('only comments and guesses for songs and players still in the round are kept', () => {
   assert.deepEqual(keepKnown({ a: 'x', gone: 'y' }, new Set(['a'])), { a: 'x' });
   assert.deepEqual(keepKnown({ a: 'p1', b: 'left' }, new Set(['a', 'b']), new Set(['p1'])), { a: 'p1' });
+});
+
+test('a draft keeps when it was saved and when it last reached your account', () => {
+  const store = memoryStore();
+  saveVotingDraft('u1', 'r1', draft, store, 1234);
+  const copy = loadVotingDraftCopy('u1', 'r1', store);
+  assert.deepEqual(copy?.draft, draft);
+  assert.equal(copy?.syncedAt, 1234);
+  assert.equal(typeof copy?.savedAt, 'number');
+});
+
+test('the newer of the phone and account drafts wins', () => {
+  const phone = { draft: { ...draft, order: ['phone'] }, savedAt: 2000, syncedAt: 1500 };
+  const account = { draft: { ...draft, order: ['account'] }, savedAt: 1500 };
+  // The account still has what this phone sent: the phone has the later edits.
+  assert.equal(pickNewerDraft(phone, account), phone);
+  // Saved from another phone since: the later one wins.
+  assert.equal(pickNewerDraft(phone, { ...account, savedAt: 3000 })?.draft.order[0], 'account');
+  assert.equal(pickNewerDraft({ ...phone, syncedAt: undefined }, account)?.draft.order[0], 'phone');
+  assert.equal(pickNewerDraft(null, account), account);
+  assert.equal(pickNewerDraft(phone, null), phone);
+  assert.equal(pickNewerDraft(null, null), null);
+});
+
+test('only well-formed drafts are used', () => {
+  assert.equal(isVotingDraft(draft), true);
+  assert.equal(isVotingDraft({ ...draft, pandering: ['a'] }), true);
+  assert.equal(isVotingDraft({ order: 'a' }), false);
+  assert.equal(isVotingDraft(null), false);
 });

@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { AlbumArt } from '@/components/album-art';
@@ -27,6 +27,7 @@ import { Fonts, playerColor, roundColor, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLoader } from '@/hooks/use-loader';
 import { useTheme } from '@/hooks/use-theme';
+import { describeDraftSync, useVoteDraftSync } from '@/hooks/use-vote-draft-sync';
 import { useAuth } from '@/lib/auth';
 import { bannedArtistIn } from '@/lib/banned-artists';
 import { confirmChoice } from '@/lib/confirm';
@@ -58,11 +59,12 @@ import {
   clearVotingDraft,
   keepKnown,
   loadPickNoteDraft,
-  loadVotingDraft,
+  loadVotingDraftCopy,
+  pickNewerDraft,
   pruneDrafts,
   restoreOrder,
   savePickNoteDraft,
-  saveVotingDraft,
+  type VotingDraft,
 } from '@/lib/vote-draft';
 import type { Guess, Profile, RoundSong, SongComment, Submission } from '@/lib/types';
 import { lookUpYoutubeVideo, youtubeThumbnailUrl, youtubeVideoId, youtubeWatchUrl } from '@/lib/youtube';
@@ -549,12 +551,21 @@ function Voting({
   header,
 }: StageProps & { userId: string; header: ReactElement }) {
   const { round, group, members } = details;
-  // Your ranking, comments and guesses are kept on the phone as you go, so
-  // leaving the round or the app closing doesn't lose them before you lock in.
-  const [draft] = useState(() => {
+  // Your ranking, comments and guesses are kept on the phone and on your
+  // account as you go, so leaving the round, the app closing, a reinstall or
+  // another phone doesn't lose them before you lock in. Whichever copy is newer wins.
+  const [start] = useState(() => {
     pruneDrafts();
-    return loadVotingDraft(userId, round.id);
+    const local = loadVotingDraftCopy(userId, round.id);
+    const chosen = pickNewerDraft(local, details.serverDraft);
+    const fromServer = !!chosen && chosen === details.serverDraft;
+    return {
+      draft: chosen?.draft ?? null,
+      syncedAt: fromServer ? details.serverDraft?.savedAt : local?.syncedAt,
+      needsUpload: !!chosen && !fromServer,
+    };
   });
+  const { draft } = start;
   const [order, setOrder] = useState(() => restoreOrder(initialOrder(details), draft?.order));
   const [guesses, setGuesses] = useState(() => {
     const songIds = new Set(initialOrder(details).map((s) => s.id));
@@ -590,16 +601,30 @@ function Voting({
   const guessNames = shortNames(members);
   const [guessingSong, setGuessingSong] = useState<RoundSong | null>(null);
 
-  useEffect(() => {
-    if (!userId) return;
-    saveVotingDraft(userId, round.id, {
+  const currentDraft = useMemo<VotingDraft>(
+    () => ({
       order: order.map((s) => s.id),
       comments,
       guesses: Object.fromEntries(guesses),
       myAddition,
       pandering: [...pandering],
-    });
-  }, [userId, round.id, order, comments, guesses, myAddition, pandering]);
+    }),
+    [order, comments, guesses, myAddition, pandering]
+  );
+  const draftSync = useVoteDraftSync({
+    userId,
+    roundId: round.id,
+    draft: currentDraft,
+    syncedAt: start.syncedAt,
+    needsUpload: start.needsUpload,
+  });
+  const [savingProgress, setSavingProgress] = useState(false);
+
+  async function saveProgress() {
+    setSavingProgress(true);
+    await draftSync.saveNow();
+    setSavingProgress(false);
+  }
 
   function togglePandering(songId: string) {
     setPandering((current) => {
@@ -675,6 +700,7 @@ function Voting({
     });
     setBusy(false);
     if (!alertOnError('Could not save your ranking', error)) {
+      draftSync.stop();
       clearVotingDraft(userId, round.id);
       onChanged();
     }
@@ -722,7 +748,7 @@ function Voting({
               {describeRules(details.group)} Tap Comment under any song to say something about
               it{mySong ? ', and say something about your own song at the bottom' : ''}. Only you see
               your comments{group.guessing_enabled ? ' and guesses' : ''} until the round ends. Your
-              progress is kept on this phone until you lock it in.
+              progress saves as you go, so you can leave and finish later.
             </ThemedText>
             {panderingLimit != null && (
               <ThemedText type="small" themeColor="textSecondary">
@@ -782,6 +808,16 @@ function Voting({
                 {panderingLeftNote(panderingLimit - pandering.size, panderingLimit)}
               </ThemedText>
             )}
+            <Button
+              title="Save progress"
+              variant="secondary"
+              onPress={saveProgress}
+              loading={savingProgress}
+              disabled={order.length === 0}
+            />
+            <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+              {describeDraftSync(draftSync.status)}
+            </ThemedText>
             <Button
               title={group.guessing_enabled ? 'Lock in my ranking and guesses' : 'Lock in my ranking'}
               onPress={save}
