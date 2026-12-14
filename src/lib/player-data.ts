@@ -1,10 +1,11 @@
 import { maskBlocked } from '@/lib/blocking';
+import { allRowsFor } from '@/lib/all-rows';
 import { check } from '@/lib/db';
 import { pastPicks, type PickLeague, type PickRound, type PlayerPicks } from '@/lib/player-picks';
 import { loadBlockedIds } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
 import { PROFILE_FIELDS } from '@/lib/types';
-import type { Profile, Ranking, Submission } from '@/lib/types';
+import type { Profile } from '@/lib/types';
 
 export type PlayerDetails = PlayerPicks & { profile: Profile; blocked: boolean };
 
@@ -32,8 +33,8 @@ export async function loadPlayer(playerId: string): Promise<PlayerDetails> {
   const [leagues, submissions, rankings] = roundIds.length
     ? await Promise.all([
         supabase.from('groups').select('*').in('id', groupIds).then(check<PickLeague[]>),
-        supabase.from('submissions').select('*').in('round_id', roundIds).then(check<Submission[]>),
-        supabase.from('rankings').select('*').in('round_id', roundIds).then(check<Ranking[]>),
+        allRowsFor.submissions(roundIds),
+        allRowsFor.rankings(roundIds),
       ])
     : [[], [], []];
 
