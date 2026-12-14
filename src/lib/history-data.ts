@@ -1,11 +1,12 @@
 import { maskBlocked } from '@/lib/blocking';
+import { allRowsFor } from '@/lib/all-rows';
 import { check } from '@/lib/db';
 import { loadPanderingCalls, profilesOf } from '@/lib/group-data';
 import type { LeagueRecord } from '@/lib/history';
 import { loadBlockedIds } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
 import { PROFILE_FIELDS } from '@/lib/types';
-import type { Group, Guess, Profile, Ranking, Round, Submission } from '@/lib/types';
+import type { Group, Profile, Round } from '@/lib/types';
 
 export type LeagueHistory = {
   /** Newest first. */
@@ -45,9 +46,9 @@ export async function loadLeagueHistory(): Promise<LeagueHistory> {
   const finishedRoundIds = groups.flatMap((g) => g.rounds.filter((r) => r.status === 'finished').map((r) => r.id));
   const [submissions, rankings, guesses, pandering] = finishedRoundIds.length
     ? await Promise.all([
-        supabase.from('submissions').select('*').in('round_id', finishedRoundIds).then(check<Submission[]>),
-        supabase.from('rankings').select('*').in('round_id', finishedRoundIds).then(check<Ranking[]>),
-        supabase.from('guesses').select('*').in('round_id', finishedRoundIds).then(check<Guess[]>),
+        allRowsFor.submissions(finishedRoundIds),
+        allRowsFor.rankings(finishedRoundIds),
+        allRowsFor.guesses(finishedRoundIds),
         loadPanderingCalls(finishedRoundIds),
       ])
     : [[], [], [], new Map<string, number>()];

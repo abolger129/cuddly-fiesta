@@ -1,4 +1,5 @@
 import { maskBlocked, withoutBlocked } from '@/lib/blocking';
+import { allRowsFor } from '@/lib/all-rows';
 import { check } from '@/lib/db';
 import { isCategoryPickOver, isPastDeadline } from '@/lib/deadlines';
 import { logError } from '@/lib/error-log';
@@ -76,10 +77,10 @@ export async function loadGroupDetails(groupId: string, userId?: string): Promis
   const finishedRoundIds = rounds.filter((r) => r.status === 'finished').map((r) => r.id);
   const [submissions, rankings, guesses, pandering] = finishedRoundIds.length
     ? await Promise.all([
-        supabase.from('submissions').select('*').in('round_id', finishedRoundIds).then(check<Submission[]>),
-        supabase.from('rankings').select('*').in('round_id', finishedRoundIds).then(check<Ranking[]>),
+        allRowsFor.submissions(finishedRoundIds),
+        allRowsFor.rankings(finishedRoundIds),
         group.guessing_enabled
-          ? supabase.from('guesses').select('*').in('round_id', finishedRoundIds).then(check<Guess[]>)
+          ? allRowsFor.guesses(finishedRoundIds)
           : Promise.resolve([]),
         loadPanderingCalls(finishedRoundIds),
       ])
