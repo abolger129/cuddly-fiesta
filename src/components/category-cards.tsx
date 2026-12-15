@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { DESCRIPTION_PLACEHOLDER, MAX_DESCRIPTION_LENGTH } from '@/components/category-description';
 import { CategoryRoulette } from '@/components/category-roulette';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
@@ -17,23 +18,31 @@ type Props = { details: GroupDetails; onChanged: () => void };
 /** The host renames, reorders, adds or removes rounds that haven't started, and adds players' suggestions. */
 export function UpcomingRoundsEditor({ details, onChanged }: Props) {
   const { group, rounds, members, suggestions } = details;
-  const upcoming = rounds.filter((r) => r.status === 'upcoming').map((r) => r.category);
+  const upcomingRounds = rounds.filter((r) => r.status === 'upcoming');
+  const upcoming = upcomingRounds.map((r) => r.category);
+  const upcomingDescriptions = upcomingRounds.map((r) => r.description ?? '');
   const [editing, setEditing] = useState(false);
   const [categories, setCategories] = useState(upcoming);
+  // descriptions[i] goes with categories[i].
+  const [descriptions, setDescriptions] = useState(upcomingDescriptions);
   const [saving, setSaving] = useState(false);
 
-  async function save(next: string[]) {
+  async function save(next: string[], nextDescriptions: string[]) {
+    const filled = next
+      .map((c, i) => ({ category: c.trim(), description: (nextDescriptions[i] ?? '').trim() }))
+      .filter((r) => r.category);
     setSaving(true);
     const { error } = await supabase.rpc('set_upcoming_rounds', {
       gid: group.id,
-      categories: next.map((c) => c.trim()).filter(Boolean),
+      categories: filled.map((r) => r.category),
+      descriptions: filled.map((r) => r.description),
     });
     setSaving(false);
     return !alertOnError('Could not save the rounds', error);
   }
 
   async function addSuggestion(id: string, category: string) {
-    if (!(await save([...upcoming, category]))) return;
+    if (!(await save([...upcoming, category], [...upcomingDescriptions, '']))) return;
     await supabase.from('category_suggestions').delete().eq('id', id);
     onChanged();
   }
@@ -44,11 +53,18 @@ export function UpcomingRoundsEditor({ details, onChanged }: Props) {
   }
 
   function move(index: number, by: number) {
-    setCategories((current) => {
+    const swap = <T,>(current: T[]) => {
       const next = [...current];
       [next[index], next[index + by]] = [next[index + by], next[index]];
       return next;
-    });
+    };
+    setCategories(swap);
+    setDescriptions(swap);
+  }
+
+  function remove(index: number) {
+    setCategories((c) => c.filter((_, i) => i !== index));
+    setDescriptions((d) => d.filter((_, i) => i !== index));
   }
 
   if (editing) {
@@ -58,29 +74,49 @@ export function UpcomingRoundsEditor({ details, onChanged }: Props) {
           Upcoming rounds
         </ThemedText>
         {categories.map((category, index) => (
-          <View key={index} style={styles.row}>
+          <View key={index} style={styles.round}>
+            <View style={styles.row}>
+              <TextField
+                value={category}
+                onChangeText={(text) => setCategories((c) => c.map((x, i) => (i === index ? text : x)))}
+                placeholder="Category"
+                maxLength={120}
+                style={styles.grow}
+              />
+              <SmallButton label="↑" a11y={`Move ${category} earlier`} disabled={index === 0} onPress={() => move(index, -1)} />
+              <SmallButton
+                label="↓"
+                a11y={`Move ${category} later`}
+                disabled={index === categories.length - 1}
+                onPress={() => move(index, 1)}
+              />
+              <SmallButton
+                label="✕"
+                a11y={`Remove ${category}`}
+                onPress={() => remove(index)}
+              />
+            </View>
             <TextField
-              value={category}
-              onChangeText={(text) => setCategories((c) => c.map((x, i) => (i === index ? text : x)))}
-              placeholder="Category"
-              maxLength={120}
-              style={styles.grow}
-            />
-            <SmallButton label="↑" a11y={`Move ${category} earlier`} disabled={index === 0} onPress={() => move(index, -1)} />
-            <SmallButton
-              label="↓"
-              a11y={`Move ${category} later`}
-              disabled={index === categories.length - 1}
-              onPress={() => move(index, 1)}
-            />
-            <SmallButton
-              label="✕"
-              a11y={`Remove ${category}`}
-              onPress={() => setCategories((c) => c.filter((_, i) => i !== index))}
+              value={descriptions[index] ?? ''}
+              onChangeText={(text) =>
+                setDescriptions((d) => categories.map((_, i) => (i === index ? text : (d[i] ?? ''))))
+              }
+              placeholder={DESCRIPTION_PLACEHOLDER}
+              maxLength={MAX_DESCRIPTION_LENGTH}
+              multiline
+              style={styles.description}
+              accessibilityLabel={`Description for ${category || 'this round'}`}
             />
           </View>
         ))}
-        <Button title="Add a round" variant="secondary" onPress={() => setCategories((c) => [...c, ''])} />
+        <Button
+          title="Add a round"
+          variant="secondary"
+          onPress={() => {
+            setCategories((c) => [...c, '']);
+            setDescriptions((d) => [...d, '']);
+          }}
+        />
         <CategoryRoulette
           taken={[...rounds.map((r) => r.category), ...categories]}
           onPick={(category) =>
@@ -94,7 +130,7 @@ export function UpcomingRoundsEditor({ details, onChanged }: Props) {
           title="Save rounds"
           loading={saving}
           onPress={async () => {
-            if (!(await save(categories))) return;
+            if (!(await save(categories, descriptions))) return;
             setEditing(false);
             onChanged();
           }}
@@ -117,6 +153,7 @@ export function UpcomingRoundsEditor({ details, onChanged }: Props) {
         variant="secondary"
         onPress={() => {
           setCategories(upcoming);
+          setDescriptions(upcomingDescriptions);
           setEditing(true);
         }}
       />
@@ -222,6 +259,16 @@ const styles = StyleSheet.create({
   },
   grow: {
     flex: 1,
+  },
+  round: {
+    gap: Spacing.one,
+  },
+  description: {
+    minHeight: 40,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+    fontSize: 14,
+    textAlignVertical: 'top',
   },
   subhead: {
     marginTop: Spacing.two,

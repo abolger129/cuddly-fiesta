@@ -66,6 +66,8 @@ export type Round = {
   group_id: string;
   round_number: number;
   category: string;
+  /** What the category means and how to judge it. Optional. */
+  description?: string | null;
   status: RoundStatus;
   playlist_url: string | null;
   submit_deadline: string | null;

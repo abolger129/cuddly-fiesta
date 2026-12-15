@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { DESCRIPTION_PLACEHOLDER, MAX_DESCRIPTION_LENGTH } from '@/components/category-description';
 import { CategoryRoulette } from '@/components/category-roulette';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
@@ -24,6 +25,7 @@ export function NextCategoryPick({ details, userId, onChanged }: Props) {
   const { group, rounds, members } = details;
   const now = useNow();
   const [text, setText] = useState('');
+  const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
 
   const nextRound = rounds.find((r) => r.status === 'upcoming');
@@ -38,7 +40,11 @@ export function NextCategoryPick({ details, userId, onChanged }: Props) {
 
   async function choose(category: string | null) {
     setSaving(true);
-    const { error } = await supabase.rpc('choose_next_category', { gid: group.id, chosen: category });
+    const { error } = await supabase.rpc('choose_next_category', {
+      gid: group.id,
+      chosen: category,
+      chosen_description: category ? description.trim() || null : null,
+    });
     setSaving(false);
     if (!alertOnError('Could not pick the category', error)) onChanged();
   }
@@ -62,6 +68,15 @@ export function NextCategoryPick({ details, userId, onChanged }: Props) {
           placeholder="Songs about…"
           maxLength={120}
           accessibilityLabel={`Category for round ${nextRound.round_number}`}
+        />
+        <TextField
+          value={description}
+          onChangeText={setDescription}
+          placeholder={DESCRIPTION_PLACEHOLDER}
+          maxLength={MAX_DESCRIPTION_LENGTH}
+          multiline
+          style={styles.description}
+          accessibilityLabel={`Description for round ${nextRound.round_number}`}
         />
         <CategoryRoulette taken={rounds.map((r) => r.category)} onPick={setText} />
         <Button title="Open the round with this category" onPress={() => choose(text)} disabled={!text.trim()} loading={saving} />
@@ -106,5 +121,11 @@ function otherNames(names: string[]): string {
 const styles = StyleSheet.create({
   hint: {
     paddingTop: Spacing.half,
+  },
+  description: {
+    minHeight: 72,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+    textAlignVertical: 'top',
   },
 });

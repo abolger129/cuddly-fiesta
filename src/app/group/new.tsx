@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { DESCRIPTION_PLACEHOLDER, MAX_DESCRIPTION_LENGTH } from '@/components/category-description';
 import { CategoryRoulette } from '@/components/category-roulette';
 import { Screen } from '@/components/screen';
 import { ScoringRulesPicker } from '@/components/scoring-rules-picker';
@@ -28,13 +29,18 @@ export default function NewGroupScreen() {
   const [rematchOf, setRematchOf] = useState<Group | null>(null);
   const [name, setName] = useState('');
   const [categories, setCategories] = useState(STARTER_CATEGORIES);
+  // descriptions[i] goes with categories[i].
+  const [descriptions, setDescriptions] = useState<string[]>([]);
   const [guessing, setGuessing] = useState(false);
   const [rules, setRules] = useState(DEFAULT_RULES);
   const [submitHours, setSubmitHours] = useState<number | null>(24);
   const [voteHours, setVoteHours] = useState<number | null>(48);
   const [creating, setCreating] = useState(false);
 
-  const filledCategories = categories.map((c) => c.trim()).filter(Boolean);
+  const filledRounds = categories
+    .map((c, i) => ({ category: c.trim(), description: (descriptions[i] ?? '').trim() }))
+    .filter((r) => r.category);
+  const filledCategories = filledRounds.map((r) => r.category);
 
   useEffect(() => {
     if (!rematch) return;
@@ -67,8 +73,30 @@ export default function NewGroupScreen() {
     setCategories((current) => current.map((c, i) => (i === index ? text : c)));
   }
 
+  function updateDescription(index: number, text: string) {
+    setDescriptions((current) => categories.map((_, i) => (i === index ? text : (current[i] ?? ''))));
+  }
+
   function removeCategory(index: number) {
     setCategories((current) => current.filter((_, i) => i !== index));
+    setDescriptions((current) => current.filter((_, i) => i !== index));
+  }
+
+  /** The new league's rounds are numbered from 1 in the order sent, so each description finds its round. */
+  async function saveDescriptions(groupId: string) {
+    const results = await Promise.all(
+      filledRounds
+        .map((r, i) => ({ roundNumber: i + 1, description: r.description }))
+        .filter((r) => r.description)
+        .map((r) =>
+          supabase
+            .from('rounds')
+            .update({ description: r.description })
+            .eq('group_id', groupId)
+            .eq('round_number', r.roundNumber),
+        ),
+    );
+    return results.find((r) => r.error)?.error ?? null;
   }
 
   async function create() {
@@ -91,9 +119,10 @@ export default function NewGroupScreen() {
       .from('groups')
       .update({ ...rules, guessing_enabled: guessing, submit_hours: submitHours, vote_hours: voteHours })
       .eq('id', data);
+    const descriptionsError = await saveDescriptions(data);
     setCreating(false);
     // The league exists either way; the creator can fix its settings on its page.
-    alertOnError('Your league was made, but its settings were not saved', settingsError);
+    alertOnError('Your league was made, but its settings were not saved', settingsError ?? descriptionsError);
     router.replace(`/group/${data}`);
   }
 
@@ -111,26 +140,38 @@ export default function NewGroupScreen() {
 
       <ThemedText type="smallBold">Rounds</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        Each round has a category. Everyone picks one song that fits it.
+        Each round has a category. Everyone picks one song that fits it. Add a description to say what fits
+        and how songs should be judged.
       </ThemedText>
       {categories.map((category, index) => (
-        <View key={index} style={styles.row}>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.number}>
-            {index + 1}
-          </ThemedText>
+        <View key={index} style={styles.round}>
+          <View style={styles.row}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.number}>
+              {index + 1}
+            </ThemedText>
+            <TextField
+              value={category}
+              onChangeText={(text) => updateCategory(index, text)}
+              placeholder="Category"
+              maxLength={120}
+              style={styles.field}
+            />
+            <Button
+              title="✕"
+              variant="secondary"
+              accessibilityLabel={`Remove round ${index + 1}`}
+              onPress={() => removeCategory(index)}
+              style={styles.remove}
+            />
+          </View>
           <TextField
-            value={category}
-            onChangeText={(text) => updateCategory(index, text)}
-            placeholder="Category"
-            maxLength={120}
-            style={styles.field}
-          />
-          <Button
-            title="✕"
-            variant="secondary"
-            accessibilityLabel={`Remove round ${index + 1}`}
-            onPress={() => removeCategory(index)}
-            style={styles.remove}
+            value={descriptions[index] ?? ''}
+            onChangeText={(text) => updateDescription(index, text)}
+            placeholder={DESCRIPTION_PLACEHOLDER}
+            maxLength={MAX_DESCRIPTION_LENGTH}
+            multiline
+            style={styles.description}
+            accessibilityLabel={`Description for round ${index + 1}`}
           />
         </View>
       ))}
@@ -179,6 +220,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  round: {
+    gap: Spacing.one,
+  },
+  description: {
+    minHeight: 40,
+    marginLeft: 20 + Spacing.two,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+    fontSize: 14,
+    textAlignVertical: 'top',
   },
   number: {
     width: 20,
