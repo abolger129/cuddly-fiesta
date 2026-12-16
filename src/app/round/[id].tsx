@@ -7,6 +7,7 @@ import { Avatar } from '@/components/avatar';
 import { BannedArtistsEditor, BannedArtistsNote } from '@/components/banned-artists';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { CategoryDescription } from '@/components/category-description';
 import { DeadlineLabel } from '@/components/deadline-label';
 import { GuessSheet } from '@/components/guess-picker';
 import { NudgeButton } from '@/components/nudge-button';
@@ -85,8 +86,8 @@ export default function RoundScreen() {
   }
 
   const title = <Stack.Screen options={{ title: `Round ${data.round.round_number}` }} />;
-  const header = <RoundHeader details={data} onExpired={reload} />;
   const isCreator = data.group.created_by === userId;
+  const header = <RoundHeader details={data} canEdit={isCreator && !data.spectating} onChanged={reload} />;
 
   // Spectators watch: the playlist while ranking, the results once it's over.
   if (data.spectating) {
@@ -146,7 +147,15 @@ type StageProps = {
   onChanged: () => void;
 };
 
-function RoundHeader({ details, onExpired }: { details: RoundDetails; onExpired: () => void }) {
+function RoundHeader({
+  details,
+  canEdit,
+  onChanged,
+}: {
+  details: RoundDetails;
+  canEdit: boolean;
+  onChanged: () => void;
+}) {
   const { round, group } = details;
   return (
     <View style={styles.header}>
@@ -156,7 +165,8 @@ function RoundHeader({ details, onExpired }: { details: RoundDetails; onExpired:
         stamp={<StatusLabel status={round.status} />}
         title={round.category}
       />
-      <DeadlineLabel round={round} onExpired={onExpired} />
+      <DeadlineLabel round={round} onExpired={onChanged} />
+      <CategoryDescription round={round} canEdit={canEdit} onChanged={onChanged} />
     </View>
   );
 }
