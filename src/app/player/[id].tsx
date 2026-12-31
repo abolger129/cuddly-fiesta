@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
+import { Card } from '@/components/card';
 import { Screen } from '@/components/screen';
 import { SectionLabel } from '@/components/section-label';
 import { SongRow, TrackNumber } from '@/components/song-row';
@@ -11,7 +12,8 @@ import { Spacing } from '@/constants/theme';
 import { useLoader } from '@/hooks/use-loader';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { loadPlayer } from '@/lib/player-data';
+import { nameOf } from '@/lib/group-data';
+import { loadPlayer, type PlayerDetails } from '@/lib/player-data';
 import { ordinal, type PastPick } from '@/lib/player-picks';
 
 /** A player's profile: every song they picked in finished rounds of leagues you share. */
@@ -41,6 +43,8 @@ export default function PlayerScreen() {
             </View>
           </View>
 
+          <FansCard data={data} isYou={isYou} name={name} />
+
           {data.leagues.length === 0 && (
             <ThemedText type="small" themeColor="textSecondary">
               {isYou ? 'Your' : `${name}'s`} songs show up here once a round you&apos;re both in is finished.
@@ -64,6 +68,42 @@ export default function PlayerScreen() {
         </>
       )}
     </Screen>
+  );
+}
+
+function FansCard({ data, isYou, name }: { data: PlayerDetails; isYou: boolean; name: string }) {
+  const { biggestFan, biggestFanOf, nemesis } = data.fans;
+  const who = (userId: string) => nameOf(data.fanProfiles, userId);
+  const their = isYou ? 'your' : `${name}'s`;
+  const rows = [
+    biggestFan && {
+      title: 'Biggest fan',
+      detail: `${who(biggestFan.userId)}, who gave ${their} songs ${biggestFan.points} pts`,
+    },
+    biggestFanOf && {
+      title: isYou ? 'You were the biggest fan of' : 'Biggest fan of',
+      detail: `${who(biggestFanOf.userId)}, whose songs ${isYou ? 'you' : name} gave ${biggestFanOf.points} pts`,
+    },
+    nemesis && {
+      title: 'Nemesis',
+      detail: `${who(nemesis.userId)}, who gave ${their} songs only ${nemesis.points} pts`,
+    },
+  ].filter((r) => !!r);
+  if (rows.length === 0) return null;
+  return (
+    <View>
+      <SectionLabel>Fans</SectionLabel>
+      <Card>
+        {rows.map((r) => (
+          <View key={r.title} style={styles.fan}>
+            <ThemedText type="label" themeColor="textSecondary">
+              {r.title}
+            </ThemedText>
+            <ThemedText type="small">{r.detail}</ThemedText>
+          </View>
+        ))}
+      </Card>
+    </View>
   );
 }
 
@@ -127,6 +167,10 @@ const styles = StyleSheet.create({
   },
   stat: {
     flex: 1,
+  },
+  fan: {
+    gap: Spacing.half,
+    paddingVertical: Spacing.one,
   },
   pick: {
     borderBottomWidth: StyleSheet.hairlineWidth,

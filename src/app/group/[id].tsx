@@ -286,7 +286,7 @@ export default function GroupScreen() {
       {leagueOver && (
         <>
           <SectionLabel>Awards</SectionLabel>
-          <LeagueAwards league={data} />
+          <LeagueAwards league={data} myId={myId} />
           <FinalPoster details={data} standings={standings} />
           {!spectating && (
             <Button
