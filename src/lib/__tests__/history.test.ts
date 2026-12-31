@@ -133,3 +133,43 @@ test('place changes show who moved up and down in the latest round', () => {
   assert.ok((changes.get('dan') ?? 0) > 0, 'dan moved up');
   assert.ok((changes.get('cat') ?? 0) < 0, 'cat moved down');
 });
+
+test('new awards: rollercoaster, tastemaker, contrarian, open book, undercover, opposite ears', () => {
+  const rounds = ['r1', 'r2', 'r3'];
+  const players = ['anna', 'bob', 'cat', 'dan'];
+  const big: LeagueRecord = {
+    group: { id: 'g3', name: 'Three rounds', ...DEFAULT_RULES },
+    members,
+    rounds: rounds.map((id) => ({ id, status: 'finished' })),
+    submissions: rounds.flatMap((r) => players.map((p) => song(`${p[0]}${r}`, r, p))),
+    rankings: rounds.flatMap((r, i) => {
+      const s = (p: string) => `${p[0]}${r}`;
+      // Bob's song flips from best to worst each round; Dan ranks against everyone.
+      const bobTop = i % 2 === 0;
+      const order = (voter: string) =>
+        players.filter((p) => p !== voter).sort((x, y) => {
+          const score = (p: string) => (p === 'bob' ? (bobTop ? 10 : -10) : p === 'anna' ? 1 : p === 'cat' ? 0 : -1);
+          return score(y) - score(x);
+        });
+      return players.flatMap((v) => {
+        const o = order(v).map(s);
+        return rank(r, v, v === 'dan' ? [...o].reverse() : o);
+      });
+    }),
+    guesses: rounds.flatMap((r) =>
+      ['bob', 'cat', 'dan'].flatMap((g) => [
+        // Everyone spots Anna's song; nobody spots Cat's.
+        { round_id: r, guesser_id: g, submission_id: `a${r}`, guessed_user_id: 'anna' },
+        ...(g === 'cat' ? [] : [{ round_id: r, guesser_id: g, submission_id: `c${r}`, guessed_user_id: 'bob' }]),
+      ]).concat([{ round_id: r, guesser_id: 'anna', submission_id: `c${r}`, guessed_user_id: 'dan' }])
+    ),
+  };
+  const awards = leagueAwards(big);
+  assert.equal(awards.rollercoaster?.userId, 'bob');
+  assert.equal(awards.contrarian?.userId, 'dan');
+  assert.notEqual(awards.tastemaker?.userId, 'dan');
+  assert.equal(awards.openBook?.userId, 'anna');
+  assert.equal(awards.undercover?.userId, 'cat');
+  assert.ok(awards.oppositeEars?.userIds.includes('dan'));
+  assert.ok(awards.oppositeEars!.agreement < awards.tasteTwins!.agreement);
+});

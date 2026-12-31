@@ -50,6 +50,7 @@ checks(migration, ok) as (values
   ('20261210010000_only_finished_players_nudge', exists (select 1 from fn where name = 'nudge_round' and body like '%then you can nudge the others%')),
   ('20261210020000_reveal_pandering_callers',  exists (select 1 from fn where name = 'pandering_callers')),
   ('20261211000000_vote_drafts',              exists (select 1 from tb where name = 'vote_drafts') and exists (select 1 from fn where name = 'save_vote_draft')),
-  ('20261215000000_category_descriptions',    exists (select 1 from col where tbl = 'rounds' and c = 'description') and exists (select 1 from fn where name = 'choose_next_category' and body like '%chosen_description%'))
+  ('20261215000000_category_descriptions',    exists (select 1 from col where tbl = 'rounds' and c = 'description') and exists (select 1 from fn where name = 'choose_next_category' and body like '%chosen_description%')),
+  ('20261231000000_league_nudge_counts',      exists (select 1 from fn where name = 'league_nudge_counts'))
 )
 select migration, case when ok then 'ok' else 'MISSING' end as status from checks order by migration;
